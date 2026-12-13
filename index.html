@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Farfars saker</title>
+<meta name="claude:search" content="En app för att sälja saker från ett dödsbo. Fotografera ett föremål, låt Claude identifiera det, beskriva det och föreslå ett pris i kronor, redigera annonstexten och skapa ett utkast på Tradera. En översikt visar alla föremål med uppskattat värde och status: värderad, utkast, på Tradera eller såld.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15110f);--ink:light-dark(#1f1a17,#f2ece6);--mut:light-dark(#6b625b,#b3a89f);--line:light-dark(#e7e1db,#352d28);--card:light-dark(#faf8f6,#1e1916);--ox:light-dark(#5a1e2b,#e0a0ab);--oxbg:#4a1823;--brass:light-dark(#8a6410,#e6be5a);--ok:light-dark(#1f6b45,#7fd1a3);--bad:light-dark(#a3242f,#ff9aa2);--warnbg:light-dark(#fdf3e1,#2e2416);--badbg:light-dark(#fdeced,#33191c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.1;margin:0}
+a{color:inherit}
+img{max-width:100%;display:block}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(16px,4vw)}
+nav{display:flex;align-items:center;gap:8px;padding:10px 0}
+nav .brand{margin-right:auto;font-family:Fraunces,Georgia,serif;font-size:20px;text-decoration:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:500;text-decoration:none;font-size:15px}
+.btn:hover{border-color:var(--mut)}
+.btn.pri{background:var(--oxbg);border-color:var(--oxbg);color:#fff}
+.btn.pri:hover{background:#5f2230}
+.btn.bad{color:var(--bad)}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+.link{background:none;border:0;padding:8px 0;text-decoration:underline;color:var(--mut);font-size:15px;min-height:44px}
+.hero{position:relative;background:var(--oxbg);color:#fff;overflow:hidden}
+.mos{position:absolute;inset:0;display:grid}
+.mos img{width:100%;height:100%;object-fit:cover}
+.hero:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(40,10,18,.92),rgba(40,10,18,.55) 55%,rgba(40,10,18,.25))}
+.hin{position:relative;z-index:1;min-height:min(46vh,380px);display:flex;flex-direction:column;justify-content:flex-end;padding-block:28px}
+.hero h1{font-size:clamp(34px,6vw,52px)}
+.hero p{margin:6px 0 0;color:#f1dfe3}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:22px}
+.stats div{border-top:1px solid rgba(255,255,255,.3);padding-top:8px}
+.stats b{display:block;font:600 clamp(20px,3vw,28px)/1.1 Fraunces,Georgia,serif;color:#f5d88f}
+.stats span{font-size:13px;color:#ecd3d8}
+@media(max-width:640px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.still{position:absolute;right:max(16px,4vw);top:20px;width:min(30vw,280px);opacity:.9}
+@media(max-width:700px){.still{display:none}}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:20px 0 12px}
+.chip{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--bg);font-size:15px}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.list{list-style:none;margin:0 0 40px;padding:0;border-top:1px solid var(--line)}
+.list a{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);text-decoration:none}
+.list a:hover{background:var(--card)}
+.th{width:72px;height:72px;border-radius:10px;background:var(--card);object-fit:cover}
+.nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub{color:var(--mut);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pr{text-align:right;font-weight:600;white-space:nowrap}
+.pr small{display:block;font-weight:400;color:var(--mut);font-size:13px}
+.st{display:inline-block;font-size:13px;padding:2px 9px;border-radius:999px;background:var(--card);border:1px solid var(--line);white-space:nowrap}
+.st.appraising{color:var(--brass)}.st.error{color:var(--bad)}.st.draft,.st.listed{color:var(--ok)}.st.sold{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.empty{border:1px dashed var(--line);border-radius:14px;padding:36px 20px;text-align:center;margin-bottom:40px}
+.cols{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:28px;margin:18px 0 48px}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+.card{border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2.5vw,24px);background:var(--bg);margin-bottom:18px}
+.card h2{font-size:24px;margin-bottom:8px}
+.big{font:600 clamp(32px,5vw,44px)/1.05 Fraunces,Georgia,serif;color:var(--brass)}
+.lbl{display:block;font-size:13px;color:var(--mut);margin:14px 0 4px;font-weight:500}
+.rec{background:var(--card);border-radius:10px;padding:12px 14px;margin-top:14px}
+.pre{white-space:pre-line}
+.box{border-radius:10px;padding:12px 14px;margin-top:14px}
+.box.warn{background:var(--warnbg)}.box.bad{background:var(--badbg)}.box.info{background:var(--card)}
+.box ul{margin:4px 0 0;padding-left:20px}
+.lot{list-style:none;padding:0;margin:6px 0 0;border:1px solid var(--line);border-radius:10px}
+.lot li{display:flex;gap:10px;align-items:center;padding:10px 12px;border-top:1px solid var(--line)}
+.lot li:first-child{border-top:0}
+.lot .grow{flex:1}
+.cmp{list-style:none;padding:0;margin:4px 0 0}
+.cmp li{display:flex;justify-content:space-between;gap:12px;padding:4px 0;font-size:15px}
+input,select,textarea{width:100%;font-size:16px;min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+textarea{min-height:0;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.seg label{display:flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg label:has(input:checked){background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px}
+.chk input{width:22px;min-height:22px;height:22px}
+.gal{position:relative;border-radius:14px;overflow:hidden;background:var(--card)}
+.gal>img{width:100%;max-height:70vh;object-fit:contain}
+.gal .tb{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:8px}
+.ov{background:rgba(20,10,12,.7);color:#fff;border:0;border-radius:999px;min-height:36px;padding:0 14px;font-size:14px}
+.thumbs{display:flex;gap:8px;overflow-x:auto;margin-top:8px;scroll-snap-type:x mandatory}
+.thumbs button{flex:none;width:64px;height:64px;padding:0;border-radius:8px;border:2px solid transparent;overflow:hidden;scroll-snap-align:start;background:none}
+.thumbs button.on{border-color:var(--ink)}
+.thumbs img{width:100%;height:100%;object-fit:cover}
+.prev{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:14px}
+.prev div{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--card)}
+.prev img{width:100%;height:100%;object-fit:cover}
+.prev button{position:absolute;top:4px;right:4px}
+.note{font-size:14px;color:var(--mut)}
+.msg{font-size:15px;margin:8px 0 0}.msg.ok{color:var(--ok)}.msg.err{color:var(--bad)}
+.dz{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dz .btn{min-height:88px;font-size:17px}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:500}
+.conf{font-size:13px;color:var(--mut)}
+.pulse{animation:p 1.6s ease-in-out infinite}
+@keyframes p{50%{opacity:.45}}
+@media(prefers-reduced-motion:reduce){.pulse{animation:none}}
+</style>
+</head>
+<body>
+<header class="wrap"><nav>
+<a class="brand" href="#">Dödsboet</a>
+<a class="btn" href="#installningar">Inställningar</a>
+<a class="btn pri" href="#lagg-till">Lägg till</a>
+</nav></header>
+<main id="app"><div class="wrap"><p class="note">Laddar…</p></div></main>
+<script>
+{
+const $ = (s, r = document) => r.querySelector(s);
+const app = $("#app");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const num = (v) => { const n = Math.round(Number(String(v ?? "").replace(/\s/g, ""))); return Number.isFinite(n) && String(v ?? "").trim() !== "" ? n : null; };
+const kr = (n) => (n == null || !Number.isFinite(n) ? "–" : Math.round(n).toLocaleString("sv-SE") + " kr");
+const range = (l, h) => l == null && h == null ? "–" : l === h || h == null ? kr(l) : l == null ? kr(h) : `${Math.round(l).toLocaleString("sv-SE")}–${Math.round(h).toLocaleString("sv-SE")} kr`;
+const https = (u) => (typeof u === "string" && /^https:\/\//.test(u) ? u : "");
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const use = (n) => (window.claude?.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null));
+const TR = "Tradera";
+
+const STATUS = { new: "Ny", appraising: "Värderas…", appraised: "Värderad", error: "Misslyckades", draft: "Utkast på Tradera", listed: "På Tradera", sold: "Såld", skipped: "Säljs inte" };
+const FILTERS = [["", "Alla"], ["appraised", "Att avgöra"], ["draft", "Utkast"], ["listed", "På Tradera"], ["sold", "Sålda"], ["skipped", "Säljs inte"], ["error", "Misslyckade"]];
+const REC = { sell_on_tradera: "Sälj på Tradera", split_into_separate_listings: "Dela upp i separata annonser", sell_bundled: "Sälj som paket med liknande föremål", sell_locally: "Sälj lokalt (Blocket, Facebook, loppis)", donate_or_discard: "Skänk eller släng", get_expert_valuation: "Låt en expert värdera först" };
+const CONF = { low: "låg säkerhet", medium: "medelhög säkerhet", high: "hög säkerhet" };
+
+let db = null, assets = null, sample = null, mcp = null, limits = null;
+let items = new Map(), settings = {}, loaded = false, dbErr = "", filter = "";
+let traderaState = "unknown"; // unknown | missing | present
+const running = new Set();
+const msgs = new Map(); // per-item messages {key: {text, ok}}
+const gal = new Map();
+const dirty = new Map();
+let pending = [], saved = [], addBusy = false;
+let queue = Promise.resolve();
+const writes = new Map();
+
+// ---------- storage ----------
+function write(id, fn) {
+  const p = (writes.get(id) || Promise.resolve()).then(fn, fn);
+  writes.set(id, p.catch(() => {}));
+  return p;
+}
+const ref = (id) => db.doc("items/" + id);
+const patch = (id, f) => write(id, () => ref(id).update({ ...f, updatedAt: Date.now() }));
+const saveSettings = (f) => write("settings", () => db.doc("settings/main").set({ ...settings, ...f }));
+
+function sorted() {
+  return [...items.values()].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+}
+function stale(it) {
+  return it.status === "appraising" && !running.has(it.id) && Date.now() - (it.updatedAt || 0) > 10 * 60 * 1000;
+}
+function shownStatus(it) {
+  return stale(it) ? "error" : it.status || "new";
+}
+
+// ---------- photos ----------
+async function resize(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+    const s = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise((ok) => c.toBlob((b) => ok(b || file), "image/jpeg", 0.85));
+  } catch { return file; } finally { URL.revokeObjectURL(url); }
+}
+const blobCache = new Map();
+async function photoBlob(p) {
+  if (blobCache.has(p.id)) return blobCache.get(p.id);
+  const r = await fetch(p.url || "/_blob/" + p.id);
+  if (!r.ok) throw new Error("Kunde inte läsa en bild (" + r.status + ")");
+  const b = await r.blob();
+  blobCache.set(p.id, b);
+  return b;
+}
+async function upload(blobs, onStep) {
+  const out = [];
+  for (let i = 0; i < blobs.length; i++) {
+    onStep?.(i + 1, blobs.length);
+    const a = await assets.upload(blobs[i]);
+    blobCache.set(a.id, blobs[i]);
+    out.push({ id: a.id, url: a.url });
+  }
+  return out;
+}
+
+// ---------- error texts ----------
+function sampleErr(e) {
+  const c = e?.code;
+  if (c === "not_granted") return "Sidan har inte fått lov att använda Claude. Tillåt det när Claude frågar och försök igen.";
+  if (c === "rate_limited") return e.reason === "usage_limit" ? "Du har nått din användningsgräns i Claude. Försök igen senare." : "För många förfrågningar just nu. Vänta en stund och försök igen.";
+  if (c === "refused") return "Claude avböjde att värdera bilderna. Prova andra bilder eller lägg till en anteckning.";
+  if (c === "invalid_json" || c === "empty_completion") return "Svaret från Claude gick inte att läsa. Försök igen.";
+  if (c === "image_rejected") return "En av bilderna kunde inte användas. Byt bild och försök igen.";
+  if (c === "images_unavailable") return "Här går det inte att skicka bilder till Claude. Öppna sidan i Claude-appen eller på claude.ai.";
+  if (c === "tools_unavailable") return "Den här vyn kan inte använda Tradera-verktygen. Öppna sidan i Claude-appen eller på claude.ai.";
+  if (c === "session_expired") return "Du behöver logga in i Claude igen.";
+  if (c === "cancelled") return "Avbrutet.";
+  if (["sampling_disabled", "capability_disabled", "capability_removed", "not_declared"].includes(c)) return "Claude är inte tillgängligt här.";
+  return e?.message && !c ? e.message : "Något gick fel" + (c ? " (" + c + ")" : "") + ". Försök igen.";
+}
+function mcpErr(e) {
+  const c = e?.code;
+  if (c === "server_not_connected") return "Tradera är inte kopplat. Lägg till Tradera under Inställningar, Kopplingar i Claude.";
+  if (c === "needs_reauth") return "Logga in på Tradera igen under Inställningar, Kopplingar i Claude.";
+  if (c === "not_in_manifest" || c === "approval_required") return "Sidan har inte fått använda Tradera. Tillåt det när Claude frågar.";
+  if (c === "selection_required") return "Du har flera Tradera-kopplingar. Välj en när Claude frågar.";
+  if (c === "blocked_by_policy") return "Det här Tradera-verktyget är inte tillgängligt.";
+  if (c === "server_unavailable" || c === "upstream_error") return "Tradera svarar inte just nu. Försök igen om en stund.";
+  if (c === "tool_error") return "Tradera svarade: " + (e.message || "fel");
+  if (c === "held_export") return e.message || "Kopplingar kan inte användas här.";
+  return "Tradera-fel" + (c ? " (" + c + ")" : "") + ".";
+}
+
+// ---------- Tradera tools (through the viewer's connector) ----------
+const TOOL_DESC = {
+  search_listings: "Search active Tradera listings by words (Swedish works best), category and price. Returns listings with titles and asking prices.",
+  find_categories: "Find the Tradera category for an item to sell.",
+  get_sell_form_options: "Show what the Tradera sell form takes for a category: condition and other attributes, VAT rates and shipping options.",
+  create_listing_draft: "Save an unpublished Tradera listing draft that the member checks, completes and publishes on tradera.com. Call it at most once.",
+  get_my_listings: "List what the member is selling or has not sold on Tradera, with views and saves.",
+  get_my_sales: "List what the member has sold on Tradera.",
+};
+let lastMcpError = null;
+function small(r) {
+  let t = r?.structuredContent !== undefined ? JSON.stringify(r.structuredContent) : (r?.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n");
+  if (!t && r?.payload !== undefined) t = typeof r.payload === "string" ? r.payload : JSON.stringify(r.payload);
+  return t.length > 24000 ? t.slice(0, 24000) + "\n…(förkortat)" : t;
+}
+async function schemaOf(name) {
+  try { const d = await mcp.describeTool(TR, name); return d?.inputSchema || null; } catch { return null; }
+}
+async function makeTools(names, onCall, once = []) {
+  const schemas = {};
+  const tools = [];
+  for (const name of names) {
+    const s = await schemaOf(name);
+    if (s) schemas[name] = s;
+    const fits = s && s.type === "object" && JSON.stringify(s).length < 3800;
+    let used = false;
+    tools.push({
+      name,
+      description: TOOL_DESC[name] + (fits ? "" : " The input schema is given in the instructions; if an argument is wrong, the error says which are expected."),
+      inputSchema: fits ? s : { type: "object", additionalProperties: true },
+      async execute(input, ctx) {
+        if (once.includes(name)) {
+          if (used) throw new Error("Already called once. Do not call it again.");
+          used = true;
+        }
+        onCall?.(name, "start");
+        try {
+          const r = await mcp.callTool(TR, name, input || {}, once.includes(name) ? undefined : { signal: ctx.signal });
+          onCall?.(name, "done", r);
+          return small(r) || "(tomt svar)";
+        } catch (e) {
+          lastMcpError = e;
+          onCall?.(name, "error", e);
+          throw new Error(e?.code === "tool_error" ? e.message || "tool error" : mcpErr(e));
+        }
+      },
+    });
+  }
+  return { tools, schemas };
+}
+
+// ---------- appraisal ----------
+const SHAPE = `{
+  "lot_type": "single | set | multiple_items  (set = belongs together, like a pair of figurines; multiple_items = several separately sellable objects, like a coin collection)",
+  "item_name": "short Swedish name, e.g. 'Gustavsberg Argenta-vas'",
+  "identification": "1-2 Swedish sentences: a short summary of what it is",
+  "about_item": "2-4 short Swedish paragraphs separated by a blank line: exactly what it is (type, model, pattern or series, material, technique), the maker and its background, when and where it was made, which details in the photos (marks, stamps, signatures, construction) the identification rests on, what to check to confirm it or tell variants and reproductions apart, and what drives the value of this kind of item. Say plainly what is certain and what is a guess.",
+  "maker": "maker, brand, artist or designer, or empty string",
+  "era": "e.g. '1950-tal', or empty string",
+  "condition_notes": "visible condition issues or what to check",
+  "price_low_sek": 0, "price_high_sek": 0,
+  "suggested_start_price_sek": 0,
+  "suggested_buy_now_sek": 0,
+  "lot_items": [{"name": "Swedish name specific enough to find it in the photo", "price_low_sek": 0, "price_high_sek": 0, "note": "why worth more or less, or empty"}],
+  "material_value_note": "for silver, gold, copper or brass in quantity: metal content and rough melt value as a price floor, else empty",
+  "shipping": "ship_letter | ship_parcel | pickup_only",
+  "confidence": "low | medium | high",
+  "price_reasoning": "why this price range",
+  "recommendation": "sell_on_tradera | split_into_separate_listings | sell_bundled | sell_locally | donate_or_discard | get_expert_valuation",
+  "recommendation_note": "one sentence explaining the recommendation",
+  "tradera_title": "Swedish listing title, max 80 characters, keyword rich",
+  "tradera_description": "short Swedish listing text the family will edit: 3-6 short lines on what it is, maker and era, measurements if visible, and an honest note on condition. Factual, no sales talk, no headings, no shipping or payment terms",
+  "tradera_category": "best matching Tradera category path in Swedish, e.g. 'Antikt & Design > Glas > Konstglas'",
+  "comparables": [{"title": "", "price_sek": 0, "sold": false, "url": "https link or empty"}],
+  "photo_warnings": ["what should not be published: people or faces, handwritten notes, documents, addresses, other valuables, heavy glare, item cut off"],
+  "other_items_noticed": ["other possibly valuable objects in the background worth photographing on their own"],
+  "follow_up_questions": ["extra photos or facts that would improve the estimate"]
+}`;
+
+function appraisalPrompt(it, n, withSearch) {
+  return `You are an experienced Swedish estate appraiser (dödsbovärderare) helping a family sell things left by their late grandfather. Attached ${n === 1 ? "is 1 photo" : `are ${n} photos`} of one item from the estate.${it.notes?.trim() ? `\n\nNotes from the family:\n${it.notes.trim()}` : ""}
+
+Your job:
+1. Identify the item as precisely and in as much detail as the photos allow: type, maker or brand, designer, model, pattern or series, material, technique and approximate era. Study stamps, signatures, hallmarks, labels, model numbers and construction details. Explain it to the family in about_item: they are not experts and want to understand what they have, not just a name.
+2. Estimate what it realistically sells for on Tradera, in SEK, as a second-hand item in its visible condition. Be realistic, not optimistic: most household items sell for little, and an estimate that is too high means the item does not sell.
+3. Suggest how to sell it and write a short Tradera listing in Swedish, a starting point that the family edits themselves.
+${withSearch ? "You can call search_listings to see active Tradera listings of similar items. These are asking prices, not sold prices, so weigh them accordingly and list them as comparables with sold=false. One to three searches in Swedish is enough." : "Base the price on your knowledge of the Swedish second-hand market (Tradera, Auctionet, Blocket, Barnebys). You cannot browse, so leave comparables empty unless you know specific typical prices."}
+
+Photos are taken quickly in a home, so expect clutter:
+- The item to appraise is the one in focus or held up. Several photos usually show the same item from different angles, including close-ups of marks underneath.
+- If the photos show several sellable objects (a coin collection, a stack of records, a pair of figurines), set lot_type and value each piece in lot_items, most valuable first. Say whether to split them into separate listings or sell them as one lot; a single valuable piece should not be buried in a cheap bundle.
+- Other objects in the background are not part of the item, but list noteworthy ones in other_items_noticed.
+- Flag in photo_warnings anything that should not be published: people, faces, handwritten notes, documents, addresses.
+For silver, gold and other precious metals (hallmarks, "925", weights on packaging) give the metal value as a price floor in material_value_note.
+If the item could be valuable (signed art, silver, jewellery, watches, rare design), say so and recommend an expert valuation rather than guessing low.
+If identification is uncertain, give your best guess, set confidence to low and list in follow_up_questions which extra photos would help.
+
+Write every text value in Swedish, using commas rather than dashes. Prices are whole numbers in SEK. Reply with only one JSON object of this shape (the values describe what to write):
+${SHAPE}`;
+}
+
+const S = (v) => (typeof v === "string" ? v.trim() : v == null ? "" : String(v));
+const N = (v) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 0 ? n : 0; };
+const L = (v) => (Array.isArray(v) ? v : []);
+function clean(a) {
+  if (!a || typeof a !== "object" || Array.isArray(a)) throw { code: "invalid_json" };
+  const pick = (v, ok, d) => (ok.includes(v) ? v : d);
+  return {
+    lot_type: pick(a.lot_type, ["single", "set", "multiple_items"], "single"),
+    item_name: S(a.item_name), identification: S(a.identification), about_item: S(a.about_item),
+    maker: S(a.maker), era: S(a.era), condition_notes: S(a.condition_notes),
+    price_low_sek: N(a.price_low_sek), price_high_sek: N(a.price_high_sek),
+    suggested_start_price_sek: N(a.suggested_start_price_sek), suggested_buy_now_sek: N(a.suggested_buy_now_sek),
+    lot_items: L(a.lot_items).filter((x) => x && typeof x === "object").map((x) => ({ name: S(x.name), price_low_sek: N(x.price_low_sek), price_high_sek: N(x.price_high_sek), note: S(x.note) })).filter((x) => x.name),
+    material_value_note: S(a.material_value_note),
+    shipping: pick(a.shipping, ["ship_letter", "ship_parcel", "pickup_only"], "ship_parcel"),
+    confidence: pick(a.confidence, ["low", "medium", "high"], "low"),
+    price_reasoning: S(a.price_reasoning),
+    recommendation: pick(a.recommendation, Object.keys(REC), "sell_on_tradera"),
+    recommendation_note: S(a.recommendation_note),
+    tradera_title: S(a.tradera_title).slice(0, 80), tradera_description: S(a.tradera_description), tradera_category: S(a.tradera_category),
+    comparables: L(a.comparables).filter((x) => x && typeof x === "object").slice(0, 8).map((x) => ({ title: S(x.title), price_sek: N(x.price_sek), sold: !!x.sold, url: https(x.url) })).filter((x) => x.title),
+    photo_warnings: L(a.photo_warnings).map(S).filter(Boolean),
+    other_items_noticed: L(a.other_items_noticed).map(S).filter(Boolean),
+    follow_up_questions: L(a.follow_up_questions).map(S).filter(Boolean),
+  };
+}
+
+function enqueue(id, blobs, over) {
+  running.add(id);
+  queue = queue.then(() => appraise(id, blobs, over)).catch(() => {});
+}
+async function appraise(id, blobs, over) {
+  try {
+    let it = items.get(id);
+    if (!it) return;
+    it = { ...it, ...over };
+    if (!sample) throw { message: "Claude är inte tillgängligt här. Öppna sidan i Claude-appen eller på claude.ai." };
+    const max = limits?.images?.maxCount || 0;
+    if (!max) throw { code: "images_unavailable" };
+    if (!blobs) blobs = await Promise.all((it.photos || []).slice(0, max).map(photoBlob));
+    blobs = blobs.slice(0, Math.min(max, 6));
+    if (!blobs.length) throw { message: "Föremålet har inga bilder." };
+    const withSearch = traderaState === "present" && !!limits?.tools;
+    const { tools } = withSearch ? await makeTools(["search_listings"]) : { tools: [] };
+    const opts = { images: blobs, modelTier: "complex", cache: false };
+    if (tools.length) { opts.tools = tools; delete opts.cache; }
+    const a = clean(await sample.json(appraisalPrompt(it, blobs.length, tools.length > 0), opts));
+    it = items.get(id);
+    if (!it) return;
+    const keep = ["draft", "listed", "sold"].includes(it.status);
+    await patch(id, {
+      status: keep ? it.status : "appraised", error: null, appraisal: a,
+      name: a.item_name || it.name || null, title: a.tradera_title, description: a.tradera_description, category: a.tradera_category,
+      priceLow: a.price_low_sek, priceHigh: a.price_high_sek, startPrice: a.suggested_start_price_sek || null, buyNow: a.suggested_buy_now_sek || null,
+      confidence: a.confidence, appraisedAt: Date.now(),
+    });
+    dirty.clear();
+  } catch (e) {
+    if (items.has(id)) await patch(id, { status: "error", error: sampleErr(e) }).catch(() => {});
+  } finally {
+    running.delete(id);
+    render();
+  }
+}
+
+// ---------- Tradera draft & sync ----------
+function listingForm() {
+  const v = (id) => $("#" + id)?.value ?? "";
+  return {
+    title: v("lTitle").trim().slice(0, 80), description: v("lDesc").trim(),
+    listing: {
+      type: $("#lTypeBuy")?.checked ? "buy_now" : "auction",
+      start: num(v("lStart")), buyNow: num(v("lBuy")), reserve: num(v("lRes")), days: num(v("lDays")) || 7,
+      pickup: !!$("#lPickup")?.checked, shipNote: v("lShip").trim(),
+    },
+  };
+}
+async function saveListing(id) {
+  const f = listingForm();
+  await patch(id, { title: f.title || null, description: f.description || null, listing: f.listing, startPrice: f.listing.start, buyNow: f.listing.buyNow });
+  ["lTitle", "lDesc", "lStart", "lBuy", "lRes", "lDays", "lShip", "lPickup", "lTypeAuc", "lTypeBuy"].forEach((k) => dirty.delete(k));
+  return f;
+}
+function setMsg(id, key, text, ok) { msgs.set(id + ":" + key, { text, ok }); render(); }
+
+const drafting = new Set();
+async function makeDraft(id) {
+  const it = items.get(id);
+  if (!it || !sample || !mcp || drafting.has(id)) return;
+  drafting.add(id);
+  const f = await saveListing(id);
+  if (!f.title || !f.description) return setMsg(id, "draft", "Fyll i rubrik och beskrivning först.", false);
+  if (f.listing.type === "auction" && !f.listing.start) return setMsg(id, "draft", "Ange ett utropspris.", false);
+  if (f.listing.type === "buy_now" && !f.listing.buyNow) return setMsg(id, "draft", "Ange ett pris.", false);
+  let created = null;
+  lastMcpError = null;
+  const step = (name, phase, r) => {
+    if (name === "create_listing_draft" && phase === "done") created = r;
+    const t = { find_categories: "Söker kategori…", get_sell_form_options: "Hämtar Traderas formulär…", create_listing_draft: "Skapar utkastet…" }[name];
+    if (phase === "start" && t) setMsg(id, "draft", t, true);
+  };
+  setMsg(id, "draft", "Förbereder utkastet…", true);
+  try {
+    const { tools, schemas } = await makeTools(["find_categories", "get_sell_form_options", "create_listing_draft"], step, ["create_listing_draft"]);
+    const a = it.appraisal || {};
+    const prompt = `Create a Tradera listing draft for a family selling items from an estate, using the Tradera tools.
+Steps: 1) call find_categories to find the best leaf category. 2) call get_sell_form_options for it. 3) call create_listing_draft exactly once.
+In the draft use the title and description below exactly as given (do not rewrite them), the category, the condition and other attributes you can tell from the appraisal, and the price, duration and pickup or shipping settings below. Do not invent facts; leave out attributes you are unsure of, since the family completes the draft on tradera.com. Photos cannot be added by you.
+
+Title: ${JSON.stringify(f.title)}
+Description: ${JSON.stringify(f.description)}
+Suggested category: ${JSON.stringify(it.category || a.tradera_category || "")}
+Appraisal: ${JSON.stringify({ name: it.name, maker: a.maker, era: a.era, condition: a.condition_notes, identification: a.identification })}
+Settings: ${JSON.stringify(f.listing.type === "auction" ? { type: "auction", start_price_sek: f.listing.start, buy_now_price_sek: f.listing.buyNow, reserve_price_sek: f.listing.reserve, duration_days: f.listing.days } : { type: "buy_now_only", price_sek: f.listing.buyNow, duration_days: f.listing.days })}
+Delivery: ${f.listing.pickup ? "pickup only, no shipping" : "shipping"}${f.listing.shipNote ? ", note: " + JSON.stringify(f.listing.shipNote) : ""}
+${Object.keys(schemas).length ? "Tool input schemas from the Tradera connector:\n" + JSON.stringify(schemas) : ""}
+
+When done, reply with only this JSON: {"draft_url": "the https link to the draft from create_listing_draft's result, or empty", "summary": "one or two Swedish sentences on what the draft contains", "to_do": ["in Swedish: what the family must still do on tradera.com, starting with adding the photos"], "error": "in Swedish, empty unless the draft could not be created"}`;
+    let out = {};
+    try { out = await sample.json(prompt, { tools, modelTier: "default" }); } catch (e) { if (!created) throw e; }
+    if (!created) {
+      const why = S(out?.error) || (lastMcpError ? mcpErr(lastMcpError) : "Utkastet skapades inte.");
+      return setMsg(id, "draft", why, false);
+    }
+    const url = https(out?.draft_url) || (small(created).match(/https:\/\/[^\s"'<>)]*tradera\.com[^\s"'<>)]*/) || [""])[0];
+    await patch(id, { status: "draft", draftUrl: url || null, draftAt: Date.now(), draftNote: S(out?.summary), draftTodo: L(out?.to_do).map(S).filter(Boolean) });
+    setMsg(id, "draft", "Utkastet är skapat på Tradera.", true);
+  } catch (e) {
+    setMsg(id, "draft", created ? "Utkastet skapades, men svaret gick inte att läsa. Kolla dina utkast på tradera.com." : lastMcpError ? mcpErr(lastMcpError) : sampleErr(e), !!created);
+  } finally { drafting.delete(id); render(); }
+}
+
+let syncMsg = null, syncing = false;
+async function syncTradera() {
+  if (!sample || !mcp || syncing) return;
+  syncing = true; syncMsg = { text: "Hämtar dina annonser och försäljningar från Tradera…", ok: true }; render();
+  try {
+    const { tools } = await makeTools(["get_my_listings", "get_my_sales"]);
+    const list = sorted().filter((i) => i.status !== "skipped").map((i) => ({ id: i.id, name: i.name, title: i.title, status: i.status, draft_url: i.draftUrl || "" }));
+    const res = await sample.json(`A family tracks estate items in an app and lists them on Tradera. Call get_my_listings and get_my_sales, then match Tradera listings and sales to the app's items below by title and content. Only include confident matches.
+Items: ${JSON.stringify(list)}
+Reply with only a JSON array: [{"id": "app item id", "status": "listed | sold", "url": "https link to the listing, or empty", "price_sek": 0, "views": 0}] where price_sek is the sold price for sold items and the current price or highest bid for listed ones.`, { tools, modelTier: "default" });
+    let n = 0;
+    for (const m of L(res)) {
+      const it = items.get(S(m?.id));
+      if (!it || !["listed", "sold"].includes(m.status)) continue;
+      const f = { status: m.status, traderaUrl: https(m.url) || it.traderaUrl || null, views: N(m.views) || it.views || null };
+      if (m.status === "sold" && N(m.price_sek)) f.soldPrice = N(m.price_sek);
+      if (m.status === "listed" && N(m.price_sek)) f.currentPrice = N(m.price_sek);
+      if (it.status === "sold" && m.status === "listed") continue;
+      await patch(it.id, f); n++;
+    }
+    syncMsg = { text: n ? `Uppdaterade ${n} föremål från Tradera.` : "Hittade inga annonser på Tradera som matchar dina föremål.", ok: true };
+  } catch (e) {
+    syncMsg = { text: lastMcpError ? mcpErr(lastMcpError) : sampleErr(e), ok: false };
+  } finally { syncing = false; render(); }
+}
+
+// ---------- views ----------
+function view() {
+  const h = location.hash.slice(1);
+  if (h === "lagg-till") return ["add"];
+  if (h === "installningar") return ["settings"];
+  if (h.startsWith("f-")) return ["item", h.slice(2)];
+  return ["home"];
+}
+function chip(it) {
+  const s = shownStatus(it);
+  const t = stale(it) ? "Avbruten" : STATUS[s] || s;
+  return `<span class="st ${esc(s)}${s === "appraising" ? " pulse" : ""}">${esc(t)}</span>`;
+}
+const cover = (it) => it.photos?.[0];
+const img = (p, cls = "", alt = "") => (p ? `<img class="${cls}" src="${esc(p.url || "/_blob/" + p.id)}" alt="${esc(alt)}" loading="lazy">` : `<div class="${cls}"></div>`);
+
+const STILL = `<svg class="still" viewBox="0 0 360 220" aria-hidden="true"><ellipse cx="180" cy="214" rx="170" ry="8" fill="#2a0c14"/><ellipse cx="110" cy="150" rx="78" ry="62" fill="#efe6d8"/><ellipse cx="110" cy="150" rx="56" ry="44" fill="none" stroke="#3d6aa8" stroke-width="5"/><path d="M80 150c10-18 50-18 60 0M90 132c6 10 34 10 40 0" fill="none" stroke="#3d6aa8" stroke-width="4"/><rect x="250" y="70" width="10" height="120" fill="#c9a24a"/><rect x="226" y="186" width="58" height="12" rx="4" fill="#b08a34"/><path d="M215 86h80l-6 12h-68z" fill="#d8b45c"/><rect x="236" y="40" width="8" height="46" fill="#f2ead8"/><rect x="266" y="40" width="8" height="46" fill="#f2ead8"/><path d="M240 28c4 6 4 10 0 12-4-2-4-6 0-12zM270 28c4 6 4 10 0 12-4-2-4-6 0-12z" fill="#f5c84a"/></svg>`;
+
+function heroHtml() {
+  const all = sorted();
+  const sel = settings.background && all.flatMap((i) => i.photos || []).find((p) => p.id === settings.background);
+  const recent = all.filter((i) => i.status !== "skipped" && cover(i)).map(cover).slice(0, 8);
+  const tiles = sel ? [sel] : recent.length >= 8 ? recent : recent.length >= 4 ? recent.slice(0, 4) : recent.slice(0, 1);
+  const live = all.filter((i) => !["skipped", "sold"].includes(i.status));
+  const lo = live.reduce((s, i) => s + (i.priceLow || 0), 0), hi = live.reduce((s, i) => s + (i.priceHigh || 0), 0);
+  const sold = all.filter((i) => i.status === "sold");
+  const onT = all.filter((i) => i.status === "listed" || i.status === "draft").length;
+  const todo = all.filter((i) => ["new", "appraising", "appraised", "error"].includes(i.status)).length;
+  return `<section class="hero">${tiles.length ? `<div class="mos" style="grid-template-columns:repeat(${tiles.length === 1 ? 1 : 4},1fr);${tiles.length === 8 ? "grid-template-rows:1fr 1fr" : ""}">${tiles.map((p) => img(p)).join("")}</div>` : STILL}
+  <div class="wrap hin"><h1>${esc(settings.title || "Farfars saker")}</h1>
+  <p>${all.length ? `${all.length} föremål fotograferade${todo ? `, ${todo} att ta ställning till` : ""}` : "Fotografera ett föremål för att komma igång. Dina bilder hamnar här."}</p>
+  <div class="stats"><div><b>${all.length}</b><span>föremål</span></div><div><b>${esc(range(lo || null, hi || null))}</b><span>uppskattat värde, osålt</span></div><div><b>${onT}</b><span>utkast och annonser</span></div><div><b>${esc(kr(sold.reduce((s, i) => s + (i.soldPrice || 0), 0)))}</b><span>sålt, ${sold.length} st</span></div></div></div></section>`;
+}
+
+function homeHtml() {
+  if (!db) return `${heroHtml()}<div class="wrap"><p class="msg err">${esc(dbErr || "Lagringen går inte att nå här. Öppna sidan i Claude-appen eller på claude.ai.")}</p></div>`;
+  const list = sorted().filter((i) => !filter || shownStatus(i) === filter);
+  const rows = list.map((it) => `<li><a href="#f-${esc(it.id)}">${img(cover(it), "th")}<div><div class="nm">${esc(it.name || (it.status === "appraising" ? "Identifierar…" : "Föremål"))}</div><div class="sub">${esc(it.title || it.notes || "")}</div><div style="margin-top:4px">${chip(it)}</div></div><div class="pr">${it.status === "sold" && it.soldPrice != null ? esc(kr(it.soldPrice)) : esc(range(it.priceLow ?? null, it.priceHigh ?? null))}${it.status === "sold" ? "<small>såld</small>" : it.confidence ? `<small>${esc(CONF[it.confidence] || "")}</small>` : ""}</div></a></li>`).join("");
+  const tr = traderaState === "present" && sample && limits?.tools;
+  return `${heroHtml()}<div class="wrap">
+  <div class="bar">${FILTERS.map(([k, t]) => `<button class="chip${filter === k ? " on" : ""}" data-f="${k}">${t}</button>`).join("")}
+  <span style="flex:1"></span>${tr ? `<button class="btn" id="sync" ${syncing ? "disabled" : ""}>${syncing ? "Synkar…" : "Synka med Tradera"}</button>` : ""}</div>
+  ${syncMsg ? `<p class="msg ${syncMsg.ok ? "ok" : "err"}">${esc(syncMsg.text)}</p>` : ""}
+  ${!loaded ? `<p class="note">Laddar föremål…</p>` : list.length ? `<ul class="list">${rows}</ul>` : `<div class="empty"><p>${filter ? "Inga föremål med den här statusen." : "Inga föremål än."}</p>${filter ? "" : `<a class="btn pri" href="#lagg-till">Fotografera ditt första föremål</a>`}</div>`}
+  </div>`;
+}
+
+function addHtml() {
+  const can = !!assets && !!db;
+  return `<div class="wrap" style="max-width:720px;padding-bottom:48px"><h1 style="font-size:clamp(30px,5vw,40px);margin:12px 0 6px">Lägg till föremål</h1>
+  <p class="note">Ta 1–4 bilder: hela föremålet och närbilder på stämplar, signaturer, etiketter och skador. Claude värderar medan du fortsätter lägga till, så länge sidan är öppen.</p>
+  ${saved.length ? `<p class="msg ok">Sparade ${saved.length} föremål: ${saved.map((id) => `<a href="#f-${esc(id)}">${esc(items.get(id)?.name || "öppna")}</a>`).join(", ")}. <a href="#">Visa alla</a></p>` : ""}
+  ${can ? "" : `<p class="msg err">Du behöver kunna redigera sidan för att lägga till bilder.</p>`}
+  <div class="card" style="margin-top:14px"><div class="dz">
+  <label class="btn pri" for="cam">Ta bild</label><label class="btn" for="lib">Välj bilder</label></div>
+  <input id="cam" type="file" accept="image/*" capture="environment" hidden><input id="lib" type="file" accept="image/*" multiple hidden>
+  <div class="prev">${pending.map((p, i) => `<div><img src="${p.url}" alt=""><button class="ov" data-rm="${i}" aria-label="Ta bort bild">Ta bort</button></div>`).join("")}</div>
+  <label class="lbl" for="nyNotes">Anteckningar (frivilligt)</label>
+  <textarea id="nyNotes" rows="3" placeholder="Allt du vet: var det hittades, mått, skador, 'stämpel Rörstrand under'…"></textarea>
+  <div class="row"><button class="btn pri" id="saveGo" ${addBusy || !can ? "disabled" : ""}>Spara och värdera</button><button class="btn" id="saveMore" ${addBusy || !can ? "disabled" : ""}>Spara och lägg till fler</button></div>
+  <p class="msg" id="addMsg"></p></div></div>`;
+}
+
+function M(id, key) {
+  const m = msgs.get(id + ":" + key);
+  return m ? `<p class="msg ${m.ok ? "ok" : "err"}">${esc(m.text)}</p>` : "";
+}
+function itemHtml(id) {
+  const it = items.get(id);
+  if (!loaded) return `<div class="wrap"><p class="note">Laddar…</p></div>`;
+  if (!it) return `<div class="wrap"><p>Föremålet finns inte längre. <a href="#">Till alla föremål</a></p></div>`;
+  const a = it.appraisal;
+  const s = shownStatus(it);
+  const photos = it.photos || [];
+  const g = Math.min(gal.get(id) || 0, Math.max(0, photos.length - 1));
+  const cur = photos[g];
+  const isBg = cur && settings.background === cur.id;
+  const L2 = it.listing || {};
+  const type = L2.type || "auction";
+  const pickup = L2.pickup ?? a?.shipping === "pickup_only";
+  const tr = traderaState === "present" && sample && limits?.tools;
+  const title = it.title || "";
+
+  const left = `<div>${cur ? `<div class="gal">${img(cur, "", it.name || "")}<div class="tb"><button class="ov" id="bg">${isBg ? "Bakgrund (ångra)" : "Använd som bakgrund"}</button>${photos.length > 1 ? `<button class="ov" id="rmPhoto">Ta bort bild</button>` : ""}</div></div>
+  ${photos.length > 1 ? `<div class="thumbs">${photos.map((p, i) => `<button class="${i === g ? "on" : ""}" data-g="${i}" aria-label="Bild ${i + 1}">${img(p)}</button>`).join("")}</div>` : ""}` : `<div class="empty">Inga bilder</div>`}
+  ${assets ? `<label class="btn" for="more" style="width:100%;margin-top:10px">Lägg till fler bilder</label><input id="more" type="file" accept="image/*" multiple hidden>` : ""}${M(id, "photo")}</div>`;
+
+  const busy = s === "appraising";
+  const head = `<div class="row" style="margin-top:0">${chip(it)}</div><h1 style="font-size:clamp(28px,4.5vw,40px);margin:10px 0 4px">${esc(it.name || (busy ? "Identifierar…" : "Föremål"))}</h1>${it.notes ? `<p class="note">Dina anteckningar: ${esc(it.notes)}</p>` : ""}`;
+
+  let state = "";
+  if (busy) state = `<div class="box warn"><b>${running.has(id) ? "Claude tittar på bilderna…" : "Värderas i en annan flik eller på en annan enhet."}</b><br><span class="note">Tar oftast en till två minuter. Låt sidan vara öppen.</span></div>`;
+  if (s === "error") state = `<div class="box bad"><b>${stale(it) ? "Värderingen avbröts" : "Värderingen misslyckades"}</b><p style="margin:4px 0 8px">${esc(stale(it) ? "Sidan stängdes innan värderingen var klar." : it.error || "")}</p><button class="btn pri" data-re="1">Värdera igen</button></div>`;
+  if (s === "new" && !a) state = `<div class="box info"><p style="margin:0 0 8px">Inte värderat än.</p><button class="btn pri" data-re="1">Värdera nu</button></div>`;
+
+  const ap = a ? `<div class="card"><div class="row" style="justify-content:space-between;margin-top:0"><div><span class="lbl" style="margin-top:0">Uppskattat pris</span><div class="big">${esc(range(it.priceLow ?? null, it.priceHigh ?? null))}</div></div><span class="conf">${esc(CONF[a.confidence] || "")}</span></div>
+  <div class="rec"><b>${esc(REC[a.recommendation] || "")}.</b> ${esc(a.recommendation_note)}</div>
+  ${a.lot_items?.length ? `<span class="lbl">${a.lot_type === "set" ? "Delar i setet" : `${a.lot_items.length} föremål på bilderna`}</span><ul class="lot">${a.lot_items.map((p, i) => `<li><div class="grow"><b>${esc(p.name)}</b>${p.note ? `<div class="note">${esc(p.note)}</div>` : ""}</div><span style="white-space:nowrap">${esc(range(p.price_low_sek, p.price_high_sek))}</span>${a.lot_type === "multiple_items" && assets ? `<button class="link" data-split="${i}">Eget föremål</button>` : ""}</li>`).join("")}</ul>` : ""}
+  ${a.material_value_note ? `<div class="rec"><b>Metallvärde:</b> ${esc(a.material_value_note)}</div>` : ""}
+  <span class="lbl">Vad det är</span><div>${esc(a.identification)}</div>
+  ${a.about_item ? `<span class="lbl">Mer om föremålet</span><div class="pre">${esc(a.about_item)}</div>` : ""}
+  ${a.maker || a.era ? `<span class="lbl">Tillverkare och tid</span><div>${esc([a.maker, a.era].filter(Boolean).join(", "))}</div>` : ""}
+  ${a.condition_notes ? `<span class="lbl">Skick</span><div>${esc(a.condition_notes)}</div>` : ""}
+  ${a.price_reasoning ? `<span class="lbl">Varför det här priset</span><div>${esc(a.price_reasoning)}</div>` : ""}
+  ${a.comparables?.length ? `<span class="lbl">Jämförelser</span><ul class="cmp">${a.comparables.map((c) => `<li><span>${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noreferrer">${esc(c.title)}</a>` : esc(c.title)}</span><span style="white-space:nowrap">${c.price_sek ? esc(kr(c.price_sek)) : "–"} <span class="note">${c.sold ? "sålt" : "utropat"}</span></span></li>`).join("")}</ul>` : ""}
+  ${a.follow_up_questions?.length ? `<div class="box info"><b>För en bättre uppskattning</b><ul>${a.follow_up_questions.map((q) => `<li>${esc(q)}</li>`).join("")}</ul></div>` : ""}
+  ${a.other_items_noticed?.length ? `<div class="box info"><b>Syns också i bakgrunden</b><ul>${a.other_items_noticed.map((q) => `<li>${esc(q)}</li>`).join("")}</ul><a href="#lagg-till">Fotografera som eget föremål</a></div>` : ""}
+  ${!busy ? `<details style="margin-top:12px"><summary>Värdera om med mer information</summary><textarea id="reNotes" class="keep" rows="3" placeholder="Lägg till detaljer, t.ex. 'stämpeln säger Gustavsberg Argenta 1042', mått…">${esc(it.notes || "")}</textarea><p class="note">Tips: lägg först till närbilder och värdera sedan om.</p><button class="btn" data-re="notes">Värdera om</button></details>` : ""}</div>` : "";
+
+  const draftBox = it.status === "draft" ? `<div class="box info"><b>Utkast skapat på Tradera</b>${it.draftNote ? `<p style="margin:4px 0">${esc(it.draftNote)}</p>` : ""}${it.draftTodo?.length ? `<ul>${it.draftTodo.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}<div class="row">${it.draftUrl ? `<a class="btn pri" href="${esc(it.draftUrl)}" target="_blank" rel="noreferrer">Öppna utkastet på Tradera</a>` : `<a class="btn pri" href="https://www.tradera.com/my/selling" target="_blank" rel="noreferrer">Mina sidor på Tradera</a>`}</div><p class="note">Lägg till bilderna och publicera på tradera.com. Klistra sedan in länken nedan, eller tryck Synka med Tradera på översikten.</p></div>` : "";
+
+  const listing = (a || title) && !["listed", "sold"].includes(it.status) ? `<div class="card"><h2>Annonsförslag</h2><p class="note" style="margin:0">Ett kort utkast från Claude. Ändra texten som du vill, spara den, kopiera den eller skapa ett utkast på Tradera.</p>
+  ${a?.photo_warnings?.length ? `<div class="box bad"><b>Kontrollera bilderna innan du publicerar</b><ul>${a.photo_warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}
+  ${draftBox}
+  <label class="lbl" for="lTitle">Rubrik (<span id="tCount">${title.length}</span>/80)</label><input id="lTitle" class="keep" maxlength="80" value="${esc(title)}">
+  <label class="lbl" for="lDesc">Beskrivning</label><textarea id="lDesc" class="keep" rows="7">${esc(it.description || "")}</textarea>
+  ${it.category ? `<p class="note">Kategori enligt Claude: ${esc(it.category)}</p>` : ""}
+  <div class="row"><button class="btn" id="saveL">Spara annonstext</button><button class="btn" data-copy="lTitle">Kopiera rubrik</button><button class="btn" data-copy="lDesc">Kopiera beskrivning</button></div>${M(id, "save")}
+  <div class="seg"><label><input type="radio" name="lType" id="lTypeAuc" class="keep" ${type === "auction" ? "checked" : ""}>Auktion</label><label><input type="radio" name="lType" id="lTypeBuy" class="keep" ${type === "buy_now" ? "checked" : ""}>Endast fast pris</label></div>
+  <div class="g2"><div><label class="lbl" for="lStart">Utropspris (kr)</label><input id="lStart" class="keep" inputmode="numeric" value="${esc(L2.start ?? it.startPrice ?? "")}"></div>
+  <div><label class="lbl" for="lBuy">Köp nu eller fast pris (kr)</label><input id="lBuy" class="keep" inputmode="numeric" value="${esc(L2.buyNow ?? it.buyNow ?? "")}"></div>
+  <div><label class="lbl" for="lRes">Reservationspris (kr, frivilligt)</label><input id="lRes" class="keep" inputmode="numeric" value="${esc(L2.reserve ?? "")}"></div>
+  <div><label class="lbl" for="lDays">Längd</label><select id="lDays" class="keep">${[3, 5, 7, 10, 14].map((d) => `<option value="${d}" ${(L2.days || 7) === d ? "selected" : ""}>${d} dagar</option>`).join("")}</select></div></div>
+  <label class="chk"><input type="checkbox" id="lPickup" class="keep" ${pickup ? "checked" : ""}>Endast avhämtning (ingen frakt)</label>
+  <label class="lbl" for="lShip" style="margin-top:4px">Villkor för frakt och avhämtning</label><input id="lShip" class="keep" placeholder="t.ex. Kan hämtas i Uppsala" value="${esc(L2.shipNote || "")}">
+  <div class="row">${tr ? `<button class="btn pri" id="draft" ${drafting.has(id) ? "disabled" : ""}>${it.status === "draft" ? "Skapa ett nytt utkast" : "Skapa utkast på Tradera"}</button>` : `<span class="note">${traderaState === "present" ? "Den här vyn kan inte använda Tradera-kopplingen. Öppna sidan i Claude-appen eller på claude.ai för att skapa utkast härifrån." : "Lägg till Tradera under Inställningar, Kopplingar i Claude för att skapa utkast direkt härifrån."} Du kan också kopiera texten och lägga upp annonsen själv på <a href="https://www.tradera.com/selling/new" target="_blank" rel="noreferrer">tradera.com</a>.</span>`}</div>${M(id, "draft")}
+  ${tr ? `<p class="note">Utkastet sparas opublicerat på ditt Tradera-konto. Bilderna lägger du till på tradera.com innan du publicerar.</p>` : ""}
+  <div style="border-top:1px solid var(--line);margin-top:16px;padding-top:4px"><label class="lbl" for="lUrl">Redan upplagd? Klistra in länken från Tradera</label><div class="row" style="margin-top:0"><input id="lUrl" class="keep" placeholder="https://www.tradera.com/item/…" style="flex:1 1 220px"><button class="btn" id="link">Koppla</button></div>${M(id, "link")}</div></div>` : "";
+
+  const live = ["listed", "sold"].includes(it.status) ? `<div class="card"><h2>Tradera</h2>${https(it.traderaUrl) ? `<p><a href="${esc(it.traderaUrl)}" target="_blank" rel="noreferrer">Visa annonsen</a>${it.views ? ` <span class="note">${esc(it.views)} visningar</span>` : ""}${it.currentPrice ? ` <span class="note">nu ${esc(kr(it.currentPrice))}</span>` : ""}</p>` : ""}
+  ${it.status === "listed" ? `<div class="row"><input id="soldP" class="keep" inputmode="numeric" placeholder="Såld för (kr)" value="${esc(it.currentPrice ?? it.startPrice ?? "")}" style="flex:1 1 160px"><button class="btn pri" id="sold">Markera som såld</button></div>` : `<p class="big">${esc(kr(it.soldPrice))}</p><p class="note">Såld</p>`}
+  <button class="link" id="unlink">${it.status === "sold" ? "Ångra såld" : "Koppla bort annonsen, t.ex. om den inte såldes"}</button></div>` : "";
+
+  const edit = `<details class="card"><summary>Redigera uppgifter</summary><label class="lbl" for="eName">Namn</label><input id="eName" class="keep" value="${esc(it.name || "")}">
+  <div class="g2"><div><label class="lbl" for="eLow">Lägsta pris (kr)</label><input id="eLow" class="keep" inputmode="numeric" value="${esc(it.priceLow ?? "")}"></div><div><label class="lbl" for="eHigh">Högsta pris (kr)</label><input id="eHigh" class="keep" inputmode="numeric" value="${esc(it.priceHigh ?? "")}"></div></div>
+  <label class="lbl" for="eCat">Kategori</label><input id="eCat" class="keep" value="${esc(it.category || "")}">
+  <label class="lbl" for="eNotes">Dina anteckningar</label><textarea id="eNotes" class="keep" rows="2">${esc(it.notes || "")}</textarea>
+  <div class="row"><button class="btn pri" id="saveE">Spara</button></div>${M(id, "edit")}</details>`;
+
+  const foot = `<div class="row">${!["skipped", "listed", "sold"].includes(it.status) ? `<button class="btn" id="skip">Ska inte säljas</button>` : ""}${it.status === "skipped" ? `<button class="btn" id="unskip">Sälj ändå</button>` : ""}<button class="btn bad" id="del">${delArm === id ? "Säker? Tryck igen för att radera" : "Radera föremål"}</button></div>`;
+
+  return `<div class="wrap"><p style="margin:8px 0 0"><a href="#" class="note">← Alla föremål</a></p><div class="cols">${left}<div>${head}${state}${ap}${live}${listing}${edit}${foot}</div></div></div>`;
+}
+
+function settingsHtml() {
+  const trText = { present: "Tradera-kopplingen finns. Första gången sidan använder den frågar Claude om lov.", missing: "Tradera är inte kopplat.", unknown: "Kontrollerar…" }[traderaState];
+  return `<div class="wrap" style="max-width:720px;padding-bottom:48px"><h1 style="font-size:clamp(30px,5vw,40px);margin:12px 0 16px">Inställningar</h1>
+  <div class="card"><h2>Rubrik</h2><label class="lbl" for="sTitle">Rubriken på översikten</label><div class="row" style="margin-top:0"><input id="sTitle" value="${esc(settings.title || "Farfars saker")}" style="flex:1 1 220px"><button class="btn pri" id="saveT" ${db ? "" : "disabled"}>Spara</button></div><p class="msg ok" id="tMsg"></p>
+  ${settings.background ? `<button class="link" id="clearBg">Använd en mosaik av de senaste bilderna som bakgrund</button>` : ""}</div>
+  <div class="card"><h2>Tradera</h2><p>${esc(trText)}</p>
+  <p class="note">Lägg till Tradera i Claude under Inställningar, Kopplingar: välj Tradera i katalogen, eller lägg till en egen koppling med adressen https://mcp.tradera.com/ och namnet Tradera. Logga sedan in med ditt Tradera-konto. Sidan skapar bara opublicerade utkast; du publicerar själv på tradera.com.</p></div>
+  <div class="card"><h2>Claude</h2><p>${sample ? (limits?.images ? "Värdering med bilder fungerar här." : "Claude är tillgängligt, men den här vyn kan inte skicka bilder. Öppna sidan i Claude-appen eller på claude.ai.") : "Claude är inte tillgängligt i den här vyn."}</p><p class="note">Värderingarna använder ditt eget Claude-konto. Första gången frågar Claude om sidan får använda det och skicka bilder.</p></div>
+  <div class="card"><h2>Data</h2><p class="note">Föremål och bilder sparas med den här sidan. Delar du sidan med familjen ser de samma lista, och de som får redigera kan lägga till föremål.</p></div></div>`;
+}
+
+let delArm = null, delTimer = 0;
+function capture() {
+  const a = document.activeElement;
+  return a?.id ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
+}
+function render() {
+  const [v, id] = view();
+  const f = capture();
+  app.innerHTML = v === "add" ? addHtml() : v === "settings" ? settingsHtml() : v === "item" ? itemHtml(id) : homeHtml();
+  for (const [k, val] of dirty) {
+    const el = document.getElementById(k);
+    if (!el) continue;
+    if (el.type === "checkbox" || el.type === "radio") el.checked = val; else el.value = val;
+  }
+  if (v === "add") { const n = $("#nyNotes"); if (n && addNotes) n.value = addNotes; }
+  if ($("#tCount")) $("#tCount").textContent = ($("#lTitle")?.value || "").length;
+  if (f) { const el = document.getElementById(f.id); if (el) { el.focus({ preventScroll: true }); try { if (f.s != null) el.setSelectionRange(f.s, f.e); } catch {} } }
+}
+let addNotes = "";
+
+// ---------- events ----------
+app.addEventListener("input", (e) => {
+  const t = e.target;
+  if (t.classList.contains("keep")) dirty.set(t.id, t.type === "checkbox" || t.type === "radio" ? t.checked : t.value);
+  if (t.id === "lTitle") $("#tCount").textContent = t.value.length;
+  if (t.id === "nyNotes") addNotes = t.value;
+});
+app.addEventListener("change", async (e) => {
+  const t = e.target;
+  if (t.type === "radio" && t.classList.contains("keep")) { dirty.delete("lTypeAuc"); dirty.delete("lTypeBuy"); dirty.set(t.id, true); }
+  if ((t.id === "cam" || t.id === "lib") && t.files?.length) {
+    const files = [...t.files]; t.value = "";
+    for (const f of files) { const b = await resize(f); pending.push({ blob: b, url: URL.createObjectURL(b) }); }
+    render();
+  }
+  if (t.id === "more" && t.files?.length) {
+    const [, id] = view(); const files = [...t.files]; t.value = "";
+    try {
+      const blobs = []; for (const f of files) blobs.push(await resize(f));
+      setMsg(id, "photo", "Laddar upp…", true);
+      const ups = await upload(blobs);
+      await patch(id, { photos: [...(items.get(id)?.photos || []), ...ups] });
+      setMsg(id, "photo", "Bilderna är tillagda. Värdera om för att ta med dem.", true);
+    } catch (err) { setMsg(id, "photo", "Uppladdningen misslyckades: " + (err?.message || err?.code || ""), false); }
+  }
+});
+async function saveNew(go) {
+  const m = $("#addMsg");
+  if (!pending.length) { m.className = "msg err"; m.textContent = "Lägg till minst en bild."; return; }
+  addBusy = true; render();
+  const msg = $("#addMsg");
+  try {
+    const blobs = pending.map((p) => p.blob);
+    const photos = await upload(blobs, (i, n) => { const x = $("#addMsg"); if (x) { x.className = "msg"; x.textContent = `Laddar upp bild ${i} av ${n}…`; } });
+    const id = newId(), now = Date.now();
+    const doc = { id, createdAt: now, updatedAt: now, status: "appraising", notes: addNotes.trim(), photos };
+    await write(id, () => ref(id).set(doc));
+    items.set(id, doc);
+    enqueue(id, blobs);
+    pending.forEach((p) => URL.revokeObjectURL(p.url)); pending = []; addNotes = "";
+    addBusy = false;
+    if (go) { location.hash = "f-" + id; } else { saved.unshift(id); render(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+  } catch (err) {
+    addBusy = false; render();
+    const x = $("#addMsg"); if (x) { x.className = "msg err"; x.textContent = "Kunde inte spara: " + (err?.message || err?.code || "okänt fel"); }
+  }
+}
+app.addEventListener("click", async (e) => {
+  const b = e.target.closest("button,[data-f]");
+  if (!b) return;
+  const [v, id] = view();
+  const it = id && items.get(id);
+  if (b.dataset.f !== undefined) { filter = b.dataset.f; render(); return; }
+  if (b.id === "sync") return syncTradera();
+  if (b.dataset.rm !== undefined) { const [p] = pending.splice(+b.dataset.rm, 1); URL.revokeObjectURL(p.url); render(); return; }
+  if (b.id === "saveGo") return saveNew(true);
+  if (b.id === "saveMore") return saveNew(false);
+  if (b.id === "saveT") { await saveSettings({ title: $("#sTitle").value.trim() || "Farfars saker" }); const t = $("#tMsg"); if (t) t.textContent = "Sparat."; return; }
+  if (b.id === "clearBg") return saveSettings({ background: null });
+  if (!it) return;
+  if (b.dataset.g !== undefined) { gal.set(id, +b.dataset.g); render(); return; }
+  const photos = it.photos || [];
+  const cur = photos[Math.min(gal.get(id) || 0, photos.length - 1)];
+  if (b.id === "bg" && cur) return saveSettings({ background: settings.background === cur.id ? null : cur.id });
+  if (b.id === "rmPhoto" && cur) {
+    if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Tryck igen för att ta bort"; return; }
+    await patch(id, { photos: photos.filter((p) => p.id !== cur.id) });
+    if (!sorted().some((i) => i.id !== id && i.photos?.some((p) => p.id === cur.id))) assets?.delete(cur.id).catch(() => {});
+    if (settings.background === cur.id) saveSettings({ background: null });
+    gal.set(id, 0); return;
+  }
+  if (b.dataset.re) {
+    const notes = b.dataset.re === "notes" ? $("#reNotes")?.value ?? it.notes : it.notes;
+    dirty.delete("reNotes");
+    await patch(id, { notes: notes || "", status: "appraising", error: null });
+    enqueue(id, null, { notes: notes || "" }); render(); return;
+  }
+  if (b.dataset.split !== undefined) {
+    const p = it.appraisal?.lot_items?.[+b.dataset.split]; if (!p) return;
+    const nid = newId(), now = Date.now();
+    const doc = { id: nid, createdAt: now, updatedAt: now, status: "appraising", photos: [...photos], notes: `Värdera bara den här delen på bilderna: ${p.name}. Bortse från övriga föremål.` + (it.notes ? `\nAnteckningar till originalbilderna: ${it.notes}` : "") };
+    await write(nid, () => ref(nid).set(doc)); items.set(nid, doc); enqueue(nid, null, { notes: doc.notes });
+    location.hash = "f-" + nid; return;
+  }
+  if (b.dataset.copy) {
+    const val = $("#" + b.dataset.copy)?.value || "";
+    try { await navigator.clipboard.writeText(val); const t = b.textContent; b.textContent = "Kopierat"; setTimeout(() => { b.textContent = t; }, 1500); }
+    catch { setMsg(id, "save", "Kunde inte kopiera. Markera texten och kopiera den själv.", false); }
+    return;
+  }
+  if (b.id === "saveL") { try { await saveListing(id); setMsg(id, "save", "Annonstexten är sparad.", true); } catch (err) { setMsg(id, "save", "Kunde inte spara: " + (err?.code || ""), false); } return; }
+  if (b.id === "draft") return makeDraft(id);
+  if (b.id === "link") {
+    const url = ($("#lUrl")?.value || "").trim();
+    if (!/^https:\/\/(www\.)?tradera\.com\//i.test(url)) return setMsg(id, "link", "Klistra in en länk som börjar med https://www.tradera.com/", false);
+    dirty.delete("lUrl"); await patch(id, { status: "listed", traderaUrl: url, listedAt: Date.now() }); return;
+  }
+  if (b.id === "sold") { const p = num($("#soldP")?.value); dirty.delete("soldP"); await patch(id, { status: "sold", soldPrice: p, soldAt: Date.now() }); return; }
+  if (b.id === "unlink") { await patch(id, { status: it.appraisal ? "appraised" : "new", soldPrice: null, traderaUrl: null, currentPrice: null, views: null }); return; }
+  if (b.id === "saveE") {
+    const v2 = (k) => $("#" + k)?.value ?? "";
+    await patch(id, { name: v2("eName").trim() || null, priceLow: num(v2("eLow")), priceHigh: num(v2("eHigh")), category: v2("eCat").trim() || null, notes: v2("eNotes").trim() });
+    ["eName", "eLow", "eHigh", "eCat", "eNotes"].forEach((k) => dirty.delete(k));
+    setMsg(id, "edit", "Sparat.", true); return;
+  }
+  if (b.id === "skip") return patch(id, { status: "skipped" });
+  if (b.id === "unskip") return patch(id, { status: it.appraisal ? "appraised" : "new" });
+  if (b.id === "del") {
+    if (delArm !== id) { delArm = id; clearTimeout(delTimer); delTimer = setTimeout(() => { delArm = null; render(); }, 5000); render(); return; }
+    delArm = null;
+    const others = sorted().filter((i) => i.id !== id).flatMap((i) => i.photos || []).map((p) => p.id);
+    await write(id, () => ref(id).delete());
+    for (const p of photos) if (!others.includes(p.id) && p.id !== settings.background) assets?.delete(p.id).catch(() => {});
+    items.delete(id); location.hash = ""; return;
+  }
+});
+addEventListener("hashchange", () => { dirty.clear(); delArm = null; syncMsg = null; render(); window.scrollTo(0, 0); });
+
+// ---------- boot ----------
+render();
+(async () => {
+  [db, assets, sample, mcp] = await Promise.all(["db", "assets", "sample", "mcp"].map(use));
+  if (sample) limits = await sample.limits().catch(() => null);
+  if (mcp) {
+    try { const r = await mcp.listTools(TR); traderaState = r.servers.some((x) => x.server === TR && x.tools?.length) ? "present" : "missing"; }
+    catch { traderaState = "missing"; }
+  } else traderaState = "missing";
+  if (!db) { dbErr = "Lagringen går inte att nå här. Öppna sidan i Claude-appen eller på claude.ai."; loaded = true; render(); return; }
+  let timer = setTimeout(() => { if (!loaded) { dbErr = ""; syncMsg = { text: "Det tar längre tid än vanligt att hämta föremålen. Listan kan vara inaktuell.", ok: false }; render(); } }, 10000);
+  let lastKey = "";
+  db.collection("items").onSnapshot((snap) => {
+    if (!snap.metadata.fromCache) clearTimeout(timer);
+    const next = new Map(snap.docs.map((d) => [d.id, { ...d.data(), id: d.id }]));
+    const [v, id] = view();
+    const key = v === "item" ? JSON.stringify(next.get(id) || null) : "";
+    const changed = v !== "item" || key !== lastKey || !loaded;
+    lastKey = key;
+    items = next; loaded = true;
+    if (v === "add") { if (saved.length) render(); return; }
+    if (changed) render();
+  }, (e) => { clearTimeout(timer); loaded = true; dbErr = "Kunde inte läsa föremålen (" + e.code + ")."; render(); });
+  db.doc("settings/main").onSnapshot((s) => { settings = s.exists ? { ...s.data() } : {}; const [v] = view(); if (v !== "add") render(); }, () => {});
+  render();
+})();
+}
+</script>
+</body>
+</html>
