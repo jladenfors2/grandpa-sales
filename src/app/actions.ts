@@ -59,7 +59,16 @@ export async function saveDetails(id: number, _prev: ActionState, formData: Form
     notes: str(formData.get("notes")),
   });
   invalidate();
-  return { message: "Saved" };
+  return { message: "Sparat" };
+}
+
+/** Save the edited listing title and text without publishing. */
+export async function saveListingText(id: number, _prev: ActionState, formData: FormData): Promise<ActionState> {
+  const title = str(formData.get("title")).slice(0, 80);
+  const description = str(formData.get("description"));
+  updateItem(id, { title: title || null, description: description || null });
+  invalidate();
+  return { message: "Annonstexten är sparad" };
 }
 
 export async function setStatus(id: number, status: ItemStatus) {
@@ -84,12 +93,12 @@ export async function setStatus(id: number, status: ItemStatus) {
 export async function markSold(id: number, _prev: ActionState, formData: FormData): Promise<ActionState> {
   updateItem(id, { status: "sold", sold_price: int(formData.get("sold_price")) });
   invalidate();
-  return { message: "Marked as sold" };
+  return { message: "Markerad som såld" };
 }
 
 export async function linkTraderaManually(id: number, _prev: ActionState, formData: FormData): Promise<ActionState> {
   const url = str(formData.get("url"));
-  if (!/^https?:\/\/(www\.)?tradera\.com\//i.test(url)) return { error: "Paste a tradera.com item link." };
+  if (!/^https?:\/\/(www\.)?tradera\.com\//i.test(url)) return { error: "Klistra in en länk till ett föremål på tradera.com." };
   const itemId = Number(url.match(/\/(\d{6,})(?:[/?-]|$)/)?.[1]) || null;
   updateItem(id, {
     status: "listed",
@@ -99,12 +108,12 @@ export async function linkTraderaManually(id: number, _prev: ActionState, formDa
     listed_at: new Date().toISOString(),
   });
   invalidate();
-  return { message: "Linked" };
+  return { message: "Kopplad" };
 }
 
 export async function createTraderaListing(id: number, _prev: ActionState, formData: FormData): Promise<ActionState> {
   const item = getItem(id);
-  if (!item) return { error: "Item not found" };
+  if (!item) return { error: "Föremålet hittades inte" };
   const title = str(formData.get("title"));
   const description = str(formData.get("description"));
   const categoryId = int(formData.get("category_id"));
@@ -113,11 +122,11 @@ export async function createTraderaListing(id: number, _prev: ActionState, formD
   const buyNowPrice = int(formData.get("buy_now_price")) ?? 0;
   const pickupOnly = formData.get("pickup_only") === "on";
 
-  if (!title) return { error: "Title is required." };
-  if (title.length > 80) return { error: "Title can be at most 80 characters." };
-  if (!description) return { error: "Description is required." };
-  if (itemType === "auction" && startPrice < 1) return { error: "Set a start price." };
-  if (itemType === "buy_now" && buyNowPrice < 1) return { error: "Set a buy-now price." };
+  if (!title) return { error: "Rubrik krävs." };
+  if (title.length > 80) return { error: "Rubriken får vara högst 80 tecken." };
+  if (!description) return { error: "Beskrivning krävs." };
+  if (itemType === "auction" && startPrice < 1) return { error: "Ange ett utropspris." };
+  if (itemType === "buy_now" && buyNowPrice < 1) return { error: "Ange ett köp nu-pris." };
 
   try {
     const result = await createListing({
@@ -148,19 +157,19 @@ export async function createTraderaListing(id: number, _prev: ActionState, formD
     });
   } catch (e) {
     console.error("Tradera listing failed", e);
-    return { error: e instanceof TraderaError ? e.message : `Listing failed: ${e instanceof Error ? e.message : e}` };
+    return { error: e instanceof TraderaError ? e.message : `Annonsen kunde inte skapas: ${e instanceof Error ? e.message : e}` };
   }
   invalidate();
-  return { message: "Listed on Tradera" };
+  return { message: "Upplagd på Tradera" };
 }
 
 export async function checkTraderaRequest(id: number): Promise<ActionState> {
   const item = getItem(id);
-  if (!item?.tradera_request_id) return { error: "No pending Tradera request." };
+  if (!item?.tradera_request_id) return { error: "Ingen väntande förfrågan hos Tradera." };
   try {
     const r = await getRequestResult(item.tradera_request_id);
-    if (!r) return { message: "Tradera is still processing the listing." };
-    return { message: `Tradera says: ${r.code}${r.message ? ` (${r.message})` : ""}` };
+    if (!r) return { message: "Tradera behandlar fortfarande annonsen." };
+    return { message: `Tradera svarar: ${r.code}${r.message ? ` (${r.message})` : ""}` };
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
   }
@@ -172,8 +181,8 @@ export async function splitOff(id: number, pieceName: string) {
   if (!item) return;
   const images = getImages(id).map((img) => ({ data: readImage(img.filename), mime: img.mime }));
   const newId = createItem(
-    `Only appraise this piece from the photos: ${pieceName}. Ignore the other objects.` +
-      (item.notes ? `\nNotes on the original photos: ${item.notes}` : ""),
+    `Värdera bara den här delen på bilderna: ${pieceName}. Bortse från övriga föremål.` +
+      (item.notes ? `\nAnteckningar till originalbilderna: ${item.notes}` : ""),
     images,
   );
   after(() => runAppraisal(newId));
@@ -213,14 +222,14 @@ export async function traderaLogin() {
 export async function traderaSaveToken(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const userId = int(formData.get("user_id"));
   const token = str(formData.get("token"));
-  if (!userId) return { error: "Enter your Tradera user id." };
+  if (!userId) return { error: "Ange ditt användar-id hos Tradera." };
   try {
     await finishLogin(userId, token || null);
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
   }
   invalidate();
-  return { message: "Tradera account connected" };
+  return { message: "Tradera-kontot är kopplat" };
 }
 
 export async function traderaDisconnect() {

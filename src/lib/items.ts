@@ -14,16 +14,6 @@ export type ItemStatus =
   | "sold"
   | "skipped"; // not worth selling / keeping / donating
 
-export const STATUS_LABEL: Record<ItemStatus, string> = {
-  new: "New",
-  appraising: "Appraising…",
-  appraised: "Appraised",
-  error: "Error",
-  listed: "On Tradera",
-  sold: "Sold",
-  skipped: "Skipped",
-};
-
 export interface ItemRow {
   id: number;
   created_at: string;
@@ -204,9 +194,9 @@ export function summary() {
     .prepare(
       `SELECT
         COUNT(*) AS total,
-        SUM(CASE WHEN status = 'listed' THEN 1 ELSE 0 END) AS listed,
-        SUM(CASE WHEN status = 'sold' THEN 1 ELSE 0 END) AS sold,
-        SUM(CASE WHEN status IN ('new','appraising','appraised','error') THEN 1 ELSE 0 END) AS todo,
+        COALESCE(SUM(CASE WHEN status = 'listed' THEN 1 ELSE 0 END), 0) AS listed,
+        COALESCE(SUM(CASE WHEN status = 'sold' THEN 1 ELSE 0 END), 0) AS sold,
+        COALESCE(SUM(CASE WHEN status IN ('new','appraising','appraised','error') THEN 1 ELSE 0 END), 0) AS todo,
         COALESCE(SUM(CASE WHEN status NOT IN ('skipped','sold') THEN price_low END), 0) AS est_low,
         COALESCE(SUM(CASE WHEN status NOT IN ('skipped','sold') THEN price_high END), 0) AS est_high,
         COALESCE(SUM(sold_price), 0) AS sold_total

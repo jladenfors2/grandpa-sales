@@ -8,7 +8,7 @@ export async function POST(req: NextRequest) {
   const notes = String(form.get("notes") ?? "");
   const files = form.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0);
   if (files.length === 0) {
-    return NextResponse.json({ error: "Add at least one photo." }, { status: 400 });
+    return NextResponse.json({ error: "Lägg till minst en bild." }, { status: 400 });
   }
   const bad = files.find((f) => !isSupportedImage(f.type));
   if (bad) {

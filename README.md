@@ -16,6 +16,8 @@ to take photos with the phone camera.
 
 No API key yet? Set `APPRAISAL_MOCK=true` to try the flow with fake appraisals.
 
+The app UI and the AI's appraisal texts are in Swedish. Set `ESTATE_TITLE` to change the overview header (default "Farfars saker").
+
 ## How it works
 
 1. **Add item**: take/choose 1–6 photos (whole item + close-ups of marks), add notes. Photos are

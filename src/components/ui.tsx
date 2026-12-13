@@ -23,14 +23,21 @@ const STATUS_STYLE: Record<ItemStatus, string> = {
 };
 
 const STATUS_TEXT: Record<ItemStatus, string> = {
-  new: "New",
-  appraising: "Appraising…",
-  appraised: "Appraised",
-  error: "Needs retry",
-  listed: "On Tradera",
-  sold: "Sold",
-  skipped: "Not selling",
+  new: "Ny",
+  appraising: "Värderas…",
+  appraised: "Värderad",
+  error: "Misslyckades",
+  listed: "På Tradera",
+  sold: "Såld",
+  skipped: "Säljs inte",
 };
+
+const CONFIDENCE_TEXT: Record<string, string> = { low: "låg", medium: "medel", high: "hög" };
+
+/** Confidence label shown next to prices, e.g. "medel säkerhet". */
+export function confidenceText(c: string): string {
+  return `${CONFIDENCE_TEXT[c] ?? c} säkerhet`;
+}
 
 export function StatusBadge({ status, demo }: { status: ItemStatus; demo?: boolean }) {
   return (

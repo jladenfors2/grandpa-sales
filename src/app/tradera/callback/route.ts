@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
   const userId = Number(q.get("userId") ?? q.get("userid"));
   let target = "/settings?connected=1";
   if (!userId) {
-    target = "/settings?error=" + encodeURIComponent("Tradera did not return a user id.");
+    target = "/settings?error=" + encodeURIComponent("Tradera skickade inget användar-id.");
   } else {
     try {
       await finishLogin(userId, q.get("token"), q.get("exp"));

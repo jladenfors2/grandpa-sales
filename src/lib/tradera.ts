@@ -98,8 +98,8 @@ async function soap(url: string, action: string, xml: string): Promise<string> {
   });
   const text = await res.text();
   const fault = pick(text, "faultstring");
-  if (fault) throw new TraderaError(`Tradera ${action} failed: ${fault}`);
-  if (!res.ok) throw new TraderaError(`Tradera ${action} failed: HTTP ${res.status} ${text.slice(0, 300)}`);
+  if (fault) throw new TraderaError(`Tradera ${action} misslyckades: ${fault}`);
+  if (!res.ok) throw new TraderaError(`Tradera ${action} misslyckades: HTTP ${res.status} ${text.slice(0, 300)}`);
   return text;
 }
 
@@ -122,7 +122,7 @@ function decode(s: string) {
 /** Start the Tradera token login: returns the URL the user should open. */
 export function startLogin(): string {
   const c = config();
-  if (!c?.publicKey) throw new TraderaError("Set TRADERA_PUBLIC_KEY to use the login flow.");
+  if (!c?.publicKey) throw new TraderaError("Sätt TRADERA_PUBLIC_KEY för att kunna logga in.");
   const secret = crypto.randomUUID().replace(/-/g, "");
   setSetting("tradera_login_secret", secret);
   const params = new URLSearchParams({ appId: String(c.appId), pkey: c.publicKey, skey: secret });
@@ -132,10 +132,10 @@ export function startLogin(): string {
 /** Finish the login: store the token, fetching it with the secret key if it isn't given. */
 export async function finishLogin(userId: number, token?: string | null, expires?: string | null) {
   const c = config();
-  if (!c) throw new TraderaError("Tradera app is not configured.");
+  if (!c) throw new TraderaError("Tradera-appen är inte konfigurerad.");
   if (!token) {
     const secret = getSetting("tradera_login_secret");
-    if (!secret) throw new TraderaError("No login in progress. Start the login again.");
+    if (!secret) throw new TraderaError("Ingen inloggning pågår. Starta inloggningen igen.");
     const xml = await soap(
       PUBLIC_URL,
       "FetchToken",
@@ -143,7 +143,7 @@ export async function finishLogin(userId: number, token?: string | null, expires
     );
     token = pick(xml, "AuthToken");
     expires = pick(xml, "HardExpirationTime");
-    if (!token) throw new TraderaError("Tradera did not return a token. Did you approve the app?");
+    if (!token) throw new TraderaError("Tradera skickade ingen token. Godkände du appen?");
   }
   setSetting("tradera_user_id", String(userId));
   setSetting("tradera_token", token);
@@ -230,7 +230,7 @@ export async function createListing(input: ListingInput): Promise<ListingResult>
     const itemId = 900000000 + Math.floor(Math.random() * 99999999);
     return { itemId, requestId: null, url: `https://www.tradera.com/item/${itemId}`, demo: true };
   }
-  if (!c.userId || !c.token) throw new TraderaError("Connect your Tradera account first (Settings).");
+  if (!c.userId || !c.token) throw new TraderaError("Koppla först ditt Tradera-konto (Inställningar).");
 
   const paymentIds = (process.env.TRADERA_PAYMENT_OPTION_IDS ?? "")
     .split(",")
@@ -272,7 +272,7 @@ export async function createListing(input: ListingInput): Promise<ListingResult>
   );
   const requestId = Number(pick(addXml, "RequestId"));
   const itemId = Number(pick(addXml, "ItemId"));
-  if (!requestId || !itemId) throw new TraderaError(`Unexpected AddItem response: ${addXml.slice(0, 300)}`);
+  if (!requestId || !itemId) throw new TraderaError(`Oväntat svar från AddItem: ${addXml.slice(0, 300)}`);
 
   for (const img of input.images.slice(0, 10)) {
     const format = IMAGE_FORMAT[img.mime];

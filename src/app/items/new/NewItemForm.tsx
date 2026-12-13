@@ -38,7 +38,7 @@ export function NewItemForm() {
 
   async function submit(another: boolean) {
     if (photos.length === 0) {
-      setError("Add at least one photo.");
+      setError("Lägg till minst en bild.");
       return;
     }
     setBusy(true);
@@ -49,7 +49,7 @@ export function NewItemForm() {
     try {
       const res = await fetch("/api/items", { method: "POST", body: fd });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Upload failed");
+      if (!res.ok) throw new Error(json.error ?? "Uppladdningen misslyckades");
       if (another) {
         setSaved((s) => [json.id, ...s]);
         photos.forEach((p) => URL.revokeObjectURL(p.url));
@@ -70,7 +70,7 @@ export function NewItemForm() {
     <div className="space-y-4">
       {saved.length > 0 && (
         <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
-          Saved {saved.length} item{saved.length > 1 ? "s" : ""}, appraising in the background:{" "}
+          Sparade {saved.length} föremål, värderas i bakgrunden:{" "}
           {saved.map((id, i) => (
             <span key={id}>
               {i > 0 && ", "}
@@ -79,17 +79,17 @@ export function NewItemForm() {
               </Link>
             </span>
           ))}
-          . <Link className="underline" href="/">See all items</Link>
+          . <Link className="underline" href="/">Visa alla föremål</Link>
         </div>
       )}
 
       <div className={card}>
         <div className="grid grid-cols-2 gap-3">
           <button type="button" className={btnPrimary + " py-6 text-base"} onClick={() => cameraRef.current?.click()}>
-            📷 Take photo
+            📷 Ta bild
           </button>
           <button type="button" className={btnSecondary + " py-6 text-base"} onClick={() => libraryRef.current?.click()}>
-            🖼️ Choose photos
+            🖼️ Välj bilder
           </button>
         </div>
         <input
@@ -125,7 +125,7 @@ export function NewItemForm() {
                   type="button"
                   onClick={() => remove(i)}
                   className="absolute right-1 top-1 rounded-full bg-black/60 px-2 text-sm text-white"
-                  aria-label="Remove photo"
+                  aria-label="Ta bort bild"
                 >
                   ×
                 </button>
@@ -137,7 +137,7 @@ export function NewItemForm() {
 
       <div className={card}>
         <label className={label} htmlFor="notes">
-          Notes (optional)
+          Anteckningar (frivilligt)
         </label>
         <textarea
           id="notes"
@@ -145,7 +145,7 @@ export function NewItemForm() {
           rows={3}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
-          placeholder="Anything you know: where it was found, measurements, damage, 'stamped Rörstrand underneath'…"
+          placeholder="Allt du vet: var det hittades, mått, skador, 'stämpel Rörstrand under'…"
         />
       </div>
 
@@ -153,10 +153,10 @@ export function NewItemForm() {
 
       <div className="flex flex-col gap-2 sm:flex-row">
         <button type="button" className={btnPrimary + " flex-1"} disabled={busy} onClick={() => submit(false)}>
-          {busy ? "Working…" : "Save & appraise"}
+          {busy ? "Arbetar…" : "Spara och värdera"}
         </button>
         <button type="button" className={btnSecondary + " flex-1"} disabled={busy} onClick={() => submit(true)}>
-          Save & add another
+          Spara och lägg till fler
         </button>
       </div>
     </div>

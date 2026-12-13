@@ -3,20 +3,20 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { heroImages, listItems, summary, type ItemStatus } from "@/lib/items";
 import { AutoRefresh } from "@/components/AutoRefresh";
-import { StatusBadge, priceRange, sek } from "@/components/ui";
+import { StatusBadge, confidenceText, priceRange, sek } from "@/components/ui";
 
 const FILTERS: { key: string; label: string }[] = [
-  { key: "", label: "All" },
-  { key: "appraised", label: "To decide" },
-  { key: "listed", label: "On Tradera" },
-  { key: "sold", label: "Sold" },
-  { key: "skipped", label: "Not selling" },
-  { key: "error", label: "Needs retry" },
+  { key: "", label: "Alla" },
+  { key: "appraised", label: "Att avgöra" },
+  { key: "listed", label: "På Tradera" },
+  { key: "sold", label: "Sålda" },
+  { key: "skipped", label: "Säljs inte" },
+  { key: "error", label: "Misslyckade" },
 ];
 
 export default function Home(props: PageProps<"/">) {
   return (
-    <Suspense fallback={<p className="text-stone-500">Loading…</p>}>
+    <Suspense fallback={<p className="text-stone-500">Laddar…</p>}>
       <Overview searchParams={props.searchParams} />
     </Suspense>
   );
@@ -38,10 +38,10 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/">["search
       <Hero chosen={hero.chosen} recent={hero.recent} total={s.total} />
 
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Items" value={String(s.total)} sub={`${s.todo} to handle`} />
-        <Stat label="Estimated value" value={priceRange(s.est_low || null, s.est_high || null)} sub="unsold items" />
-        <Stat label="On Tradera" value={String(s.listed)} sub="active listings" />
-        <Stat label="Sold" value={sek(s.sold_total)} sub={`${s.sold} items`} />
+        <Stat label="Föremål" value={String(s.total)} sub={`${s.todo} att hantera`} />
+        <Stat label="Uppskattat värde" value={priceRange(s.est_low || null, s.est_high || null)} sub="osålda föremål" />
+        <Stat label="På Tradera" value={String(s.listed)} sub="aktiva annonser" />
+        <Stat label="Sålt" value={sek(s.sold_total)} sub={`${s.sold} föremål`} />
       </section>
 
       <div className="flex gap-2 overflow-x-auto pb-1">
@@ -60,10 +60,10 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/">["search
 
       {items.length === 0 ? (
         <div className="rounded-xl border border-dashed border-stone-300 bg-white p-10 text-center">
-          <p className="text-stone-600">{status ? "No items with this status." : "No items yet."}</p>
+          <p className="text-stone-600">{status ? "Inga föremål med den här statusen." : "Inga föremål än."}</p>
           {!status && (
             <Link href="/items/new" className="mt-4 inline-block rounded-lg bg-stone-900 px-4 py-2 text-sm text-white">
-              Photograph your first item
+              Fotografera ditt första föremål
             </Link>
           )}
         </div>
@@ -80,7 +80,7 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/">["search
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium">
-                    {item.name ?? (item.status === "appraising" ? "Identifying…" : `Item #${item.id}`)}
+                    {item.name ?? (item.status === "appraising" ? "Identifierar…" : `Föremål #${item.id}`)}
                   </div>
                   <div className="truncate text-sm text-stone-500">
                     {item.title ?? item.notes ?? ""}
@@ -99,7 +99,7 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/">["search
                     <span className="font-medium">{priceRange(item.price_low, item.price_high)}</span>
                   )}
                   {item.confidence && item.status !== "sold" && (
-                    <div className="text-xs text-stone-400">{item.confidence} confidence</div>
+                    <div className="text-xs text-stone-400">{confidenceText(item.confidence)}</div>
                   )}
                 </div>
               </Link>
@@ -110,6 +110,9 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/">["search
     </div>
   );
 }
+
+/** Header title; set ESTATE_TITLE to change it, e.g. "Morfars saker". */
+const HERO_TITLE = process.env.ESTATE_TITLE || "Farfars saker";
 
 function Hero({ chosen, recent, total }: { chosen: string | null; recent: string[]; total: number }) {
   const tiles = chosen ? [chosen] : recent.slice(0, recent.length >= 4 ? (recent.length >= 8 ? 8 : 4) : 1);
@@ -129,15 +132,15 @@ function Hero({ chosen, recent, total }: { chosen: string | null; recent: string
       )}
       <div className="absolute inset-0 bg-gradient-to-t from-stone-950/85 via-stone-950/45 to-stone-950/20" />
       <div className="relative flex min-h-44 flex-col justify-end p-5 sm:min-h-60 sm:p-7">
-        <h1 className="text-2xl font-semibold text-white drop-shadow sm:text-3xl">Grandpa&apos;s things</h1>
+        <h1 className="text-2xl font-semibold text-white drop-shadow sm:text-3xl">{HERO_TITLE}</h1>
         <p className="mt-1 text-sm text-stone-200">
           {total === 0
-            ? "Photograph an item to get started. Your photos will show up here."
-            : `${total} item${total === 1 ? "" : "s"} photographed`}
+            ? "Fotografera ett föremål för att komma igång. Dina bilder visas här."
+            : `${total} föremål fotograferade`}
         </p>
         {total > 0 && !chosen && (
           <p className="mt-2 text-xs text-stone-300">
-            Tip: open an item and choose &ldquo;Use as background&rdquo; to pick one photo for this header.
+            Tips: öppna ett föremål och välj &rdquo;Använd som bakgrund&rdquo; för att välja en bild till den här rubriken.
           </p>
         )}
       </div>

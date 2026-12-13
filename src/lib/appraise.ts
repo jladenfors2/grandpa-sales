@@ -13,9 +13,9 @@ const MOCK = process.env.APPRAISAL_MOCK === "true";
 
 const SYSTEM = `You are an experienced Swedish estate appraiser (dödsbo-värderare) helping a family sell items left by their late grandfather.
 For each item you get photos and sometimes notes from the family. Your job:
-1. Identify what the item is as precisely as the photos allow: type, maker/brand, designer, model or pattern, material and approximate era. Look for stamps, signatures, labels and model numbers.
+1. Identify what the item is as precisely and in as much detail as the photos allow: type, maker/brand, designer, model, pattern or series, material, technique and approximate era. Look closely for stamps, signatures, hallmarks, labels, model numbers and construction details, and use web search to confirm the identification. Explain it to the family in about_item: they are not experts and want to understand what they have, not just a name.
 2. Estimate what it realistically sells for on Tradera (Swedish online auction site) in SEK, as a second-hand item in its visible condition. Be realistic, not optimistic: most household items sell for little, and a price range that is too high means the item doesn't sell.
-3. Suggest how to sell it and write a ready-to-use Tradera listing in Swedish.
+3. Suggest how to sell it and write a short Tradera listing in Swedish (title and a few lines) as a starting point that the family edits themselves.
 ${WEB_SEARCH ? `Use web search to find comparable items and prices, preferably completed sales on tradera.com, and also auctionet.com, barnebys.se, blocket.se or lauritz.com. Two to four searches is usually enough; don't keep searching once you have a good picture.` : "Base the price on your own knowledge of the Swedish second-hand market."}
 Photos are taken quickly in a home, so expect clutter:
 - The item to appraise is the one in focus or held up. Several photos usually show the same item from different angles, including close-ups of marks underneath.
@@ -25,6 +25,7 @@ Photos are taken quickly in a home, so expect clutter:
 For silver, gold and other precious metals (look for hallmarks, "925", weights stated on packaging) give the metal value as a price floor in material_value_note.
 If an item could be valuable (signed art, silver, jewellery, watches, rare design), say so and recommend an expert valuation rather than guessing low.
 If identification is uncertain, give your best guess, set confidence to low, and list in follow_up_questions which extra photos would help.
+The family reads everything in Swedish: write all free-text fields (names, identification, condition, reasoning, notes, warnings, questions) in Swedish. Use commas rather than dashes in Swedish text.
 When you are done, call the submit_appraisal tool exactly once with your result. Do not write the result as text.`;
 
 const submitTool: Anthropic.Beta.BetaTool = {
@@ -55,9 +56,9 @@ export class AppraisalError extends Error {}
 
 export async function appraise(itemId: number): Promise<Appraisal> {
   const item = getItem(itemId);
-  if (!item) throw new AppraisalError(`Item ${itemId} not found`);
+  if (!item) throw new AppraisalError(`Föremål ${itemId} hittades inte`);
   const images = getImages(itemId).slice(0, MAX_IMAGES);
-  if (images.length === 0) throw new AppraisalError("The item has no photos");
+  if (images.length === 0) throw new AppraisalError("Föremålet har inga bilder");
 
   const content: Anthropic.Beta.BetaContentBlockParam[] = images.map((img) => ({
     type: "image",
@@ -95,7 +96,7 @@ export async function appraise(itemId: number): Promise<Appraisal> {
 
     if (msg.stop_reason === "refusal") {
       throw new AppraisalError(
-        `The model declined to appraise this item${msg.stop_details?.explanation ? `: ${msg.stop_details.explanation}` : "."}`,
+        `Modellen avböjde att värdera föremålet${msg.stop_details?.explanation ? `: ${msg.stop_details.explanation}` : "."}`,
       );
     }
 
@@ -104,7 +105,7 @@ export async function appraise(itemId: number): Promise<Appraisal> {
     );
     if (call) {
       if (msg.stop_reason === "max_tokens") {
-        throw new AppraisalError("The appraisal was cut off (max_tokens). Try again.");
+        throw new AppraisalError("Värderingen klipptes av (max_tokens). Försök igen.");
       }
       const parsed = AppraisalSchema.safeParse(call.input);
       if (parsed.success) return parsed.data;
@@ -130,7 +131,7 @@ export async function appraise(itemId: number): Promise<Appraisal> {
       messages.push({ role: "user", content: "Please call submit_appraisal now with your result." });
     }
   }
-  throw new AppraisalError("The model did not return an appraisal. Try again.");
+  throw new AppraisalError("Modellen lämnade ingen värdering. Försök igen.");
 }
 
 /** Run the appraisal and store the result on the item. Never throws. */
@@ -165,13 +166,13 @@ export async function runAppraisal(itemId: number) {
 function describeError(e: unknown): string {
   if (e instanceof AppraisalError) return e.message;
   if (e instanceof Anthropic.AuthenticationError) {
-    return "Anthropic API key missing or invalid. Set ANTHROPIC_API_KEY and restart the server.";
+    return "API-nyckeln för Anthropic saknas eller är ogiltig. Sätt ANTHROPIC_API_KEY och starta om servern.";
   }
-  if (e instanceof Anthropic.RateLimitError) return "Rate limited by the Anthropic API. Wait a minute and retry.";
-  if (e instanceof Anthropic.BadRequestError) return `Anthropic API rejected the request: ${e.message}`;
-  if (e instanceof Anthropic.APIError) return `Anthropic API error ${e.status ?? ""}: ${e.message}`;
+  if (e instanceof Anthropic.RateLimitError) return "För många anrop till Anthropics API. Vänta en minut och försök igen.";
+  if (e instanceof Anthropic.BadRequestError) return `Anthropics API avvisade anropet: ${e.message}`;
+  if (e instanceof Anthropic.APIError) return `Fel från Anthropics API ${e.status ?? ""}: ${e.message}`;
   if (e instanceof Error && /credentials|apiKey|authToken/i.test(e.message)) {
-    return "No Anthropic credentials found. Set ANTHROPIC_API_KEY in .env.local and restart the server.";
+    return "Ingen API-nyckel för Anthropic hittades. Sätt ANTHROPIC_API_KEY i .env.local och starta om servern.";
   }
   return e instanceof Error ? e.message : String(e);
 }
@@ -180,31 +181,33 @@ async function mockAppraisal(): Promise<Appraisal> {
   await new Promise((r) => setTimeout(r, 2500));
   return {
     lot_type: "multiple_items",
-    item_name: "Demo lot (mock appraisal)",
-    identification: "This is a mock result because APPRAISAL_MOCK=true. Remove it and set ANTHROPIC_API_KEY to get a real appraisal.",
+    item_name: "Demoparti (testvärdering)",
+    identification: "Det här är ett testresultat eftersom APPRAISAL_MOCK=true.",
+    about_item:
+      "Här står en utförlig beskrivning av föremålet: vad det är, vem som tillverkade det och när, och vilka detaljer på bilderna som avslöjar det.\n\nTa bort APPRAISAL_MOCK och sätt ANTHROPIC_API_KEY för att få en riktig värdering.",
     maker: "",
-    era: "1960s",
-    condition_notes: "Mock: check for chips and wear.",
+    era: "1960-tal",
+    condition_notes: "Test: kontrollera nagg och slitage.",
     price_low_sek: 150,
     price_high_sek: 400,
     suggested_start_price_sek: 100,
     suggested_buy_now_sek: 350,
     lot_items: [
-      { name: "Demo piece A", price_low_sek: 100, price_high_sek: 300, note: "The better one" },
-      { name: "Demo piece B", price_low_sek: 50, price_high_sek: 100, note: "" },
+      { name: "Demodel A", price_low_sek: 100, price_high_sek: 300, note: "Den finare av de två" },
+      { name: "Demodel B", price_low_sek: 50, price_high_sek: 100, note: "" },
     ],
     material_value_note: "",
     shipping: "ship_parcel",
     confidence: "low",
-    price_reasoning: "Mock data.",
+    price_reasoning: "Testdata.",
     recommendation: "split_into_separate_listings",
-    recommendation_note: "Mock recommendation.",
+    recommendation_note: "Testrekommendation.",
     tradera_title: "Demoföremål 1960-tal, fint skick",
-    tradera_description: "Detta är en testannons.\n\nSe bilder för skick.",
+    tradera_description: "Demoföremål från 1960-talet.\nMått: ca 20 cm.\nFint skick med lätta bruksspår, se bilder.",
     tradera_category: "Antikt & Design > Övrigt",
     comparables: [{ title: "Liknande föremål", price_sek: 250, sold: true, url: "" }],
-    photo_warnings: ["A person is visible in the background of photo 1"],
-    other_items_noticed: ["Framed oil painting on the wall"],
-    follow_up_questions: ["Photo of any stamp or label underneath"],
+    photo_warnings: ["En person syns i bakgrunden på bild 1"],
+    other_items_noticed: ["Inramad oljemålning på väggen"],
+    follow_up_questions: ["Bild på eventuell stämpel eller etikett under"],
   };
 }
