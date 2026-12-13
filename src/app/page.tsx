@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { listItems, summary, type ItemStatus } from "@/lib/items";
+import { heroImages, listItems, summary, type ItemStatus } from "@/lib/items";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { StatusBadge, priceRange, sek } from "@/components/ui";
 
@@ -29,10 +29,13 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/">["search
   const items = listItems(status || undefined);
   const s = summary();
   const appraising = items.some((i) => i.status === "appraising");
+  const hero = heroImages();
 
   return (
     <div className="space-y-6">
       <AutoRefresh active={appraising} />
+
+      <Hero chosen={hero.chosen} recent={hero.recent} total={s.total} />
 
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Items" value={String(s.total)} sub={`${s.todo} to handle`} />
@@ -105,6 +108,40 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/">["search
         </ul>
       )}
     </div>
+  );
+}
+
+function Hero({ chosen, recent, total }: { chosen: string | null; recent: string[]; total: number }) {
+  const tiles = chosen ? [chosen] : recent.slice(0, recent.length >= 4 ? (recent.length >= 8 ? 8 : 4) : 1);
+  return (
+    <section className="relative -mx-4 overflow-hidden bg-stone-800 sm:mx-0 sm:rounded-2xl">
+      {tiles.length > 0 && (
+        <div
+          className={`absolute inset-0 grid ${
+            tiles.length === 8 ? "grid-cols-4 grid-rows-2" : tiles.length === 4 ? "grid-cols-4" : "grid-cols-1"
+          }`}
+        >
+          {tiles.map((f) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={f} src={`/api/images/${f}`} alt="" className="h-full w-full object-cover" />
+          ))}
+        </div>
+      )}
+      <div className="absolute inset-0 bg-gradient-to-t from-stone-950/85 via-stone-950/45 to-stone-950/20" />
+      <div className="relative flex min-h-44 flex-col justify-end p-5 sm:min-h-60 sm:p-7">
+        <h1 className="text-2xl font-semibold text-white drop-shadow sm:text-3xl">Grandpa&apos;s things</h1>
+        <p className="mt-1 text-sm text-stone-200">
+          {total === 0
+            ? "Photograph an item to get started. Your photos will show up here."
+            : `${total} item${total === 1 ? "" : "s"} photographed`}
+        </p>
+        {total > 0 && !chosen && (
+          <p className="mt-2 text-xs text-stone-300">
+            Tip: open an item and choose &ldquo;Use as background&rdquo; to pick one photo for this header.
+          </p>
+        )}
+      </div>
+    </section>
   );
 }
 

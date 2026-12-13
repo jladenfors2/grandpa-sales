@@ -7,6 +7,7 @@ import { AutoRefresh } from "@/components/AutoRefresh";
 import { StatusBadge, btnDanger, btnPrimary, btnSecondary, card, input, priceRange } from "@/components/ui";
 import { getImages, getItem, parseAppraisal, secondsSinceUpdate, type ItemStatus } from "@/lib/items";
 import { getCategories, traderaStatus, type Category } from "@/lib/tradera";
+import { getSetting } from "@/lib/db";
 import {
   AddPhotos,
   CheckRequestButton,
@@ -65,7 +66,10 @@ async function ItemView({ params }: { params: PageProps<"/items/[id]">["params"]
       <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         {/* Left: photos */}
         <div className="space-y-3">
-          <Gallery images={images.map((i) => ({ id: i.id, src: `/api/images/${i.filename}` }))} />
+          <Gallery
+            images={images.map((i) => ({ id: i.id, src: `/api/images/${i.filename}`, filename: i.filename }))}
+            background={getSetting("background_image")}
+          />
           <AddPhotos itemId={id} />
         </div>
 

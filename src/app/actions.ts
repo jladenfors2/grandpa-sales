@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { runAppraisal } from "@/lib/appraise";
+import { setSetting } from "@/lib/db";
 import {
   createItem,
   deleteImage,
@@ -188,6 +189,12 @@ export async function removeItem(id: number) {
 
 export async function removeImage(imageId: number) {
   deleteImage(imageId);
+  invalidate();
+}
+
+/** Use one of the item photos as the overview header image (null = automatic mosaic). */
+export async function setBackground(filename: string | null) {
+  setSetting("background_image", filename ? filename : null);
   invalidate();
 }
 

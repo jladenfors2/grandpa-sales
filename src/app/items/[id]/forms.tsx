@@ -9,6 +9,7 @@ import {
   markSold,
   removeImage,
   saveDetails,
+  setBackground,
   type ActionState,
 } from "@/app/actions";
 import { resizeImage } from "@/components/resize";
@@ -45,7 +46,13 @@ export function ConfirmButton({
 
 // ---------- Photos ----------
 
-export function Gallery({ images }: { images: { id: number; src: string }[] }) {
+export function Gallery({
+  images,
+  background,
+}: {
+  images: { id: number; src: string; filename: string }[];
+  background: string | null;
+}) {
   const [active, setActive] = useState(0);
   const [pending, start] = useTransition();
   const current = images[Math.min(active, images.length - 1)];
@@ -57,6 +64,17 @@ export function Gallery({ images }: { images: { id: number; src: string }[] }) {
       <div className="relative overflow-hidden rounded-xl bg-stone-100">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={current.src} alt="" className="max-h-[70vh] w-full object-contain" />
+        <button
+          disabled={pending}
+          onClick={() =>
+            start(async () => {
+              await setBackground(background === current.filename ? null : current.filename);
+            })
+          }
+          className="absolute left-2 top-2 rounded-full bg-black/60 px-3 py-1 text-xs text-white"
+        >
+          {background === current.filename ? "★ Background (undo)" : "Use as background"}
+        </button>
         {images.length > 1 && (
           <button
             disabled={pending}

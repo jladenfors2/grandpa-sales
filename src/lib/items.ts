@@ -2,7 +2,7 @@ import "server-only";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { db, UPLOAD_DIR } from "./db";
+import { db, getSetting, UPLOAD_DIR } from "./db";
 import type { Appraisal } from "./appraisal-schema";
 
 export type ItemStatus =
@@ -228,4 +228,23 @@ export function secondsSinceUpdate(id: number): number {
     .prepare("SELECT (julianday('now') - julianday(updated_at)) * 86400 AS s FROM items WHERE id = ?")
     .get(id) as { s: number } | undefined;
   return row?.s ?? 0;
+}
+
+/** Photos for the overview header: the one you picked, or a mosaic of recent item photos. */
+export function heroImages(): { chosen: string | null; recent: string[] } {
+  const chosen = getSetting("background_image");
+  const exists = chosen
+    ? !!db().prepare("SELECT 1 FROM images WHERE filename = ?").get(chosen)
+    : false;
+  const recent = (
+    db()
+      .prepare(
+        `SELECT (SELECT filename FROM images WHERE item_id = i.id ORDER BY position, id LIMIT 1) AS f
+         FROM items i WHERE i.status != 'skipped' ORDER BY i.created_at DESC, i.id DESC LIMIT 8`,
+      )
+      .all() as { f: string | null }[]
+  )
+    .map((r) => r.f)
+    .filter((f): f is string => !!f);
+  return { chosen: exists ? chosen : null, recent };
 }
