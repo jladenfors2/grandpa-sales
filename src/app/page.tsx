@@ -1,69 +1,119 @@
-import Image from "next/image";
+import Link from "next/link";
+import { Suspense } from "react";
+import { connection } from "next/server";
+import { listItems, summary, type ItemStatus } from "@/lib/items";
+import { AutoRefresh } from "@/components/AutoRefresh";
+import { StatusBadge, priceRange, sek } from "@/components/ui";
 
-export default function Home() {
+const FILTERS: { key: string; label: string }[] = [
+  { key: "", label: "All" },
+  { key: "appraised", label: "To decide" },
+  { key: "listed", label: "On Tradera" },
+  { key: "sold", label: "Sold" },
+  { key: "skipped", label: "Not selling" },
+  { key: "error", label: "Needs retry" },
+];
+
+export default function Home(props: PageProps<"/">) {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+    <Suspense fallback={<p className="text-stone-500">Loading…</p>}>
+      <Overview searchParams={props.searchParams} />
+    </Suspense>
+  );
+}
+
+async function Overview({ searchParams }: { searchParams: PageProps<"/">["searchParams"] }) {
+  await connection();
+  const sp = await searchParams;
+  const status = typeof sp.status === "string" ? sp.status : "";
+  const items = listItems(status || undefined);
+  const s = summary();
+  const appraising = items.some((i) => i.status === "appraising");
+
+  return (
+    <div className="space-y-6">
+      <AutoRefresh active={appraising} />
+
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Stat label="Items" value={String(s.total)} sub={`${s.todo} to handle`} />
+        <Stat label="Estimated value" value={priceRange(s.est_low || null, s.est_high || null)} sub="unsold items" />
+        <Stat label="On Tradera" value={String(s.listed)} sub="active listings" />
+        <Stat label="Sold" value={sek(s.sold_total)} sub={`${s.sold} items`} />
+      </section>
+
+      <div className="flex gap-2 overflow-x-auto pb-1">
+        {FILTERS.map((f) => (
+          <Link
+            key={f.key}
+            href={f.key ? `/?status=${f.key}` : "/"}
+            className={`whitespace-nowrap rounded-full px-3 py-1.5 text-sm ${
+              status === f.key ? "bg-stone-900 text-white" : "bg-white text-stone-700 border border-stone-200 hover:bg-stone-100"
+            }`}
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+            {f.label}
+          </Link>
+        ))}
+      </div>
+
+      {items.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-stone-300 bg-white p-10 text-center">
+          <p className="text-stone-600">{status ? "No items with this status." : "No items yet."}</p>
+          {!status && (
+            <Link href="/items/new" className="mt-4 inline-block rounded-lg bg-stone-900 px-4 py-2 text-sm text-white">
+              Photograph your first item
+            </Link>
+          )}
         </div>
-      </main>
+      ) : (
+        <ul className="divide-y divide-stone-200 overflow-hidden rounded-xl border border-stone-200 bg-white">
+          {items.map((item) => (
+            <li key={item.id}>
+              <Link href={`/items/${item.id}`} className="flex items-center gap-3 p-3 hover:bg-stone-50 sm:gap-4">
+                <div className="h-16 w-16 flex-none overflow-hidden rounded-lg bg-stone-100">
+                  {item.cover && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={`/api/images/${item.cover}`} alt="" className="h-full w-full object-cover" loading="lazy" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium">
+                    {item.name ?? (item.status === "appraising" ? "Identifying…" : `Item #${item.id}`)}
+                  </div>
+                  <div className="truncate text-sm text-stone-500">
+                    {item.title ?? item.notes ?? ""}
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-2 sm:hidden">
+                    <StatusBadge status={item.status as ItemStatus} demo={!!item.tradera_demo} />
+                  </div>
+                </div>
+                <div className="hidden sm:block">
+                  <StatusBadge status={item.status as ItemStatus} demo={!!item.tradera_demo} />
+                </div>
+                <div className="w-28 flex-none text-right text-sm sm:w-36">
+                  {item.status === "sold" && item.sold_price !== null ? (
+                    <span className="font-semibold text-violet-700">{sek(item.sold_price)}</span>
+                  ) : (
+                    <span className="font-medium">{priceRange(item.price_low, item.price_high)}</span>
+                  )}
+                  {item.confidence && item.status !== "sold" && (
+                    <div className="text-xs text-stone-400">{item.confidence} confidence</div>
+                  )}
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Stat({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <div className="rounded-xl border border-stone-200 bg-white p-4">
+      <div className="text-xs font-medium uppercase tracking-wide text-stone-500">{label}</div>
+      <div className="mt-1 text-xl font-semibold">{value}</div>
+      <div className="text-xs text-stone-400">{sub}</div>
     </div>
   );
 }
