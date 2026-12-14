@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Farfars saker</title>
-<meta name="claude:search" content="En app för att sälja saker från ett dödsbo. Fotografera ett föremål, låt Claude identifiera det, beskriva det och föreslå ett pris i kronor, redigera annonstexten och skapa ett utkast på Tradera. En översikt visar alla föremål med uppskattat värde och status: värderad, utkast, på Tradera eller såld.">
+<title>Antikrundan</title>
+<meta name="claude:search" content="Antikrundan är en app för att värdera och sälja gamla saker och antikviteter. Fotografera ett föremål, låt Claude identifiera det, beskriva det och föreslå ett pris i kronor, redigera annonstexten och skapa ett utkast på Tradera. En översikt visar alla föremål med uppskattat värde och status: värderad, utkast, på Tradera eller såld.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -109,7 +109,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 </head>
 <body>
 <header class="wrap"><nav>
-<a class="brand" href="#">Dödsboet</a>
+<a class="brand" href="#">Antikrundan</a>
 <a class="btn" href="#installningar">Inställningar</a>
 <a class="btn pri" href="#lagg-till">Lägg till</a>
 </nav></header>
@@ -511,7 +511,7 @@ function heroHtml() {
   const onT = all.filter((i) => i.status === "listed" || i.status === "draft").length;
   const todo = all.filter((i) => ["new", "appraising", "appraised", "error"].includes(i.status)).length;
   return `<section class="hero">${tiles.length ? `<div class="mos" style="grid-template-columns:repeat(${tiles.length === 1 ? 1 : 4},1fr);${tiles.length === 8 ? "grid-template-rows:1fr 1fr" : ""}">${tiles.map((p) => img(p)).join("")}</div>` : STILL}
-  <div class="wrap hin"><h1>${esc(settings.title || "Farfars saker")}</h1>
+  <div class="wrap hin"><h1>${esc(settings.title || "Antikrundan")}</h1>
   <p>${all.length ? `${all.length} föremål fotograferade${todo ? `, ${todo} att ta ställning till` : ""}` : "Fotografera ett föremål för att komma igång. Dina bilder hamnar här."}</p>
   <div class="stats"><div><b>${all.length}</b><span>föremål</span></div><div><b>${esc(range(lo || null, hi || null))}</b><span>uppskattat värde, osålt</span></div><div><b>${onT}</b><span>utkast och annonser</span></div><div><b>${esc(kr(sold.reduce((s, i) => s + (i.soldPrice || 0), 0)))}</b><span>sålt, ${sold.length} st</span></div></div></div></section>`;
 }
@@ -629,7 +629,7 @@ function itemHtml(id) {
 function settingsHtml() {
   const trText = { present: "Tradera-kopplingen finns. Första gången sidan använder den frågar Claude om lov.", missing: "Tradera är inte kopplat.", unknown: "Kontrollerar…" }[traderaState];
   return `<div class="wrap" style="max-width:720px;padding-bottom:48px"><h1 style="font-size:clamp(30px,5vw,40px);margin:12px 0 16px">Inställningar</h1>
-  <div class="card"><h2>Rubrik</h2><label class="lbl" for="sTitle">Rubriken på översikten</label><div class="row" style="margin-top:0"><input id="sTitle" value="${esc(settings.title || "Farfars saker")}" style="flex:1 1 220px"><button class="btn pri" id="saveT" ${db ? "" : "disabled"}>Spara</button></div><p class="msg ok" id="tMsg"></p>
+  <div class="card"><h2>Rubrik</h2><label class="lbl" for="sTitle">Rubriken på översikten</label><div class="row" style="margin-top:0"><input id="sTitle" value="${esc(settings.title || "Antikrundan")}" style="flex:1 1 220px"><button class="btn pri" id="saveT" ${db ? "" : "disabled"}>Spara</button></div><p class="msg ok" id="tMsg"></p>
   ${settings.background ? `<button class="link" id="clearBg">Använd en mosaik av de senaste bilderna som bakgrund</button>` : ""}</div>
   <div class="card"><h2>Tradera</h2><p>${esc(trText)}</p>
   <p class="note">Lägg till Tradera i Claude under Inställningar, Kopplingar: välj Tradera i katalogen, eller lägg till en egen koppling med adressen https://mcp.tradera.com/ och namnet Tradera. Logga sedan in med ditt Tradera-konto. Sidan skapar bara opublicerade utkast; du publicerar själv på tradera.com.</p></div>
@@ -714,7 +714,7 @@ app.addEventListener("click", async (e) => {
   if (b.dataset.rm !== undefined) { const [p] = pending.splice(+b.dataset.rm, 1); URL.revokeObjectURL(p.url); render(); return; }
   if (b.id === "saveGo") return saveNew(true);
   if (b.id === "saveMore") return saveNew(false);
-  if (b.id === "saveT") { await saveSettings({ title: $("#sTitle").value.trim() || "Farfars saker" }); const t = $("#tMsg"); if (t) t.textContent = "Sparat."; return; }
+  if (b.id === "saveT") { await saveSettings({ title: $("#sTitle").value.trim() || "Antikrundan" }); const t = $("#tMsg"); if (t) t.textContent = "Sparat."; return; }
   if (b.id === "clearBg") return saveSettings({ background: null });
   if (!it) return;
   if (b.dataset.g !== undefined) { gal.set(id, +b.dataset.g); render(); return; }

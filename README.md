@@ -1,8 +1,8 @@
-# Farfars saker
+# Antikrundan
 
-A Claude app for selling the things left in an estate. It runs inside Claude (claude.ai or the Claude app) as an artifact, so it needs no hosting, database or API key.
+A Claude app for appraising and selling old things and antiques. It runs inside Claude (claude.ai or the Claude app) as an artifact, so it needs no hosting, database or API key.
 
-`index.html` is the whole app. It is published as the artifact "Farfars saker"; this file is its source.
+`index.html` is the whole app. It is published as the artifact "Antikrundan"; this file is its source.
 
 ## What it does
 
