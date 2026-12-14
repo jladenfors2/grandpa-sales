@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Antikrundan</title>
 <link rel="artifact-thumbnail" href="thumb.png">
-<meta name="claude:search" content="Antikrundan är en app för att värdera och sälja gamla saker och antikviteter. Fotografera ett föremål, låt Claude identifiera det, beskriva det och föreslå ett pris i kronor, redigera annonstexten och skapa ett utkast på Tradera. En översikt visar alla föremål med uppskattat värde och status: värderad, utkast, på Tradera eller såld.">
+<meta name="claude:search" content="Antikrundan är en app för att värdera och sälja gamla saker och antikviteter. Fotografera ett föremål, låt Claude identifiera det, beskriva det och föreslå ett pris i kronor, få en auktionsbild där föremålet är frilagt på vit bakgrund utan reflexer, redigera annonstexten och skapa ett utkast på Tradera. En översikt visar alla föremål med uppskattat värde och status: värderad, utkast, på Tradera eller såld.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -93,6 +93,7 @@ textarea{min-height:0;resize:vertical}
 .thumbs button{flex:none;width:64px;height:64px;padding:0;border-radius:8px;border:2px solid transparent;overflow:hidden;scroll-snap-align:start;background:none}
 .thumbs button.on{border-color:var(--ink)}
 .thumbs img{width:100%;height:100%;object-fit:cover}
+.gal .badge{position:absolute;left:10px;bottom:10px;background:var(--oxbg);color:#fff;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600}
 .prev{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:14px}
 .prev div{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--card)}
 .prev img{width:100%;height:100%;object-fit:cover}
@@ -133,7 +134,7 @@ const FILTERS = [["", "Alla"], ["appraised", "Att avgöra"], ["draft", "Utkast"]
 const REC = { sell_on_tradera: "Sälj på Tradera", split_into_separate_listings: "Dela upp i separata annonser", sell_bundled: "Sälj som paket med liknande föremål", sell_locally: "Sälj lokalt (Blocket, Facebook, loppis)", donate_or_discard: "Skänk eller släng", get_expert_valuation: "Låt en expert värdera först" };
 const CONF = { low: "låg säkerhet", medium: "medelhög säkerhet", high: "hög säkerhet" };
 
-let db = null, assets = null, sample = null, mcp = null, limits = null;
+let db = null, assets = null, sample = null, mcp = null, downloads = null, limits = null;
 let items = new Map(), settings = {}, loaded = false, dbErr = "", filter = "";
 let traderaState = "unknown"; // unknown | missing | present
 const running = new Set();
@@ -275,6 +276,289 @@ async function makeTools(names, onCall, once = []) {
   return { tools, schemas };
 }
 
+// ---------- auction photo (cut out, cleaned, on white) ----------
+const CV_URL = "https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.12.0-release.1/dist/opencv.js";
+let cvP = null;
+// OpenCV's module object has a then() method, so it is wrapped in { cv } and never returned from a promise directly.
+function loadCv() {
+  if (!cvP) cvP = new Promise((ok, no) => {
+    const s = document.createElement("script");
+    s.src = CV_URL; s.async = true;
+    s.onload = ok; s.onerror = () => no(new Error("load"));
+    document.head.appendChild(s);
+  }).then(async () => {
+    for (let t = 0; t < 600; t++) {
+      const c = window.cv;
+      if (c && !(c instanceof Promise) && c.Mat) return { cv: c };
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    throw new Error("init");
+  }).catch(() => ({ cv: null }));
+  return cvP;
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function cleanStudio(s, n) {
+  if (!s || typeof s !== "object") return null;
+  const P = (v) => (Number.isFinite(+v) ? clamp(+v, 0, 1) : null);
+  const B = (b) => { if (!Array.isArray(b) || b.length !== 4) return null; const [x0, y0, x1, y1] = b.map(P); if ([x0, y0, x1, y1].includes(null)) return null; const r = [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)]; return r[2] - r[0] > 0.01 && r[3] - r[1] > 0.01 ? r : null; };
+  const outline = L(s.outline).map((p) => (Array.isArray(p) && p.length === 2 ? [P(p[0]), P(p[1])] : null)).filter((p) => p && p[0] != null && p[1] != null);
+  let box = B(s.box);
+  if (!box && outline.length >= 3) box = B([Math.min(...outline.map((p) => p[0])), Math.min(...outline.map((p) => p[1])), Math.max(...outline.map((p) => p[0])), Math.max(...outline.map((p) => p[1]))]);
+  if (!box) return null;
+  const photo = Number.isInteger(+s.photo) && +s.photo >= 0 && +s.photo < n ? +s.photo : 0;
+  return { photo, box, outline: outline.length >= 3 ? outline.slice(0, 64) : [], glare: L(s.glare).map(B).filter(Boolean).slice(0, 12) };
+}
+async function loadPixels(blob, max = 1600) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("Bilden gick inte att läsa.")); i.src = url; });
+    const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    const x = c.getContext("2d", { willReadFrequently: true });
+    x.drawImage(im, 0, 0, c.width, c.height);
+    return x.getImageData(0, 0, c.width, c.height);
+  } finally { URL.revokeObjectURL(url); }
+}
+function canvas(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+// Draws the seed regions: 0 sure background, 80 maybe background, 160 maybe item. Nothing is marked as sure item, since items can have holes.
+function seedMask(w, h, st, plain) {
+  const c = canvas(w, h), x = c.getContext("2d", { willReadFrequently: true });
+  const [x0, y0, x1, y1] = st.box, pad = 0.06;
+  x.fillStyle = "#000"; x.fillRect(0, 0, w, h);
+  x.fillStyle = "rgb(80,80,80)";
+  x.fillRect((x0 - pad) * w, (y0 - pad) * h, (x1 - x0 + 2 * pad) * w, (y1 - y0 + 2 * pad) * h);
+  const poly = st.outline.length ? st.outline : [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const path = (s) => { const cx = poly.reduce((a, p) => a + p[0], 0) / poly.length, cy = poly.reduce((a, p) => a + p[1], 0) / poly.length; x.beginPath(); poly.forEach(([px, py], i) => x[i ? "lineTo" : "moveTo"]((cx + (px - cx) * s) * w, (cy + (py - cy) * s) * h)); x.closePath(); x.fill(); };
+  if (plain) { x.fillStyle = "#000"; x.fillRect(0, 0, w, h); x.fillStyle = "#fff"; path(0.98); return x.getImageData(0, 0, w, h).data; }
+  x.fillStyle = "rgb(160,160,160)"; path(st.outline.length ? 1.04 : 1);
+  return x.getImageData(0, 0, w, h).data;
+}
+// Item mask at the photo's size, 0..1, from GrabCut when OpenCV loads, else from Claude's outline.
+function itemMask(cv, px, st) {
+  const { width: W, height: H } = px;
+  const k = Math.min(1, 640 / Math.max(W, H)), w = Math.round(W * k), h = Math.round(H * k);
+  const seed = seedMask(w, h, st);
+  const small = new Uint8Array(w * h);
+  let used = "outline";
+  if (cv) {
+    const c = canvas(w, h); c.getContext("2d").drawImage(imgCanvas(px), 0, 0, w, h);
+    const rgba = cv.matFromImageData(c.getContext("2d").getImageData(0, 0, w, h)), rgb = new cv.Mat();
+    const mask = new cv.Mat(h, w, cv.CV_8UC1), bg = new cv.Mat(), fg = new cv.Mat();
+    try {
+      cv.cvtColor(rgba, rgb, cv.COLOR_RGBA2RGB);
+      const code = [cv.GC_BGD, cv.GC_PR_BGD, cv.GC_PR_FGD, cv.GC_FGD];
+      for (let i = 0; i < w * h; i++) mask.data[i] = code[clamp(Math.round(seed[i * 4] / 80), 0, 3)];
+      cv.grabCut(rgb, mask, new cv.Rect(0, 0, 1, 1), bg, fg, 5, cv.GC_INIT_WITH_MASK);
+      for (let i = 0; i < w * h; i++) small[i] = mask.data[i] === cv.GC_FGD || mask.data[i] === cv.GC_PR_FGD ? 255 : 0;
+      used = "grabcut";
+    } catch { used = "outline"; } finally { [rgba, rgb, mask, bg, fg].forEach((m) => m.delete()); }
+  }
+  let area = 0, seedArea = 0;
+  for (let i = 0; i < w * h; i++) { if (small[i]) area++; if (seed[i * 4] >= 120) seedArea++; }
+  if (used === "grabcut") {
+    keepBig(cv, small, w, h);
+    area = small.reduce((a, v) => a + (v ? 1 : 0), 0);
+    if (area < seedArea * 0.06 || area > seedArea * 1.8) used = "outline";
+  }
+  if (used === "outline") {
+    if (st.outline.length < 6) throw new Error(cv ? "Föremålet gick inte att skilja från bakgrunden. Prova en bild där det syns helt, mot en lugn bakgrund." : "Bildverktyget gick inte att ladda här.");
+    const poly = seedMask(w, h, st, true);
+    for (let i = 0; i < w * h; i++) small[i] = poly[i * 4] >= 128 ? 255 : 0;
+  }
+  // feather and scale up
+  const c = canvas(w, h), x = c.getContext("2d");
+  const id = x.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) { id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = small[i]; id.data[i * 4 + 3] = 255; }
+  x.putImageData(id, 0, 0);
+  const big = canvas(W, H), bx = big.getContext("2d", { willReadFrequently: true });
+  bx.imageSmoothingQuality = "high"; bx.drawImage(c, 0, 0, W, H);
+  const d = bx.getImageData(0, 0, W, H).data, out = new Float32Array(W * H);
+  blurGray(d, W, H, Math.max(1, Math.round((used === "outline" ? 4 : 1.5) / k)));
+  for (let i = 0; i < W * H; i++) out[i] = clamp((d[i * 4] / 255 - 0.2) / 0.72, 0, 1);
+  return { alpha: out, used };
+}
+function keepBig(cv, m, w, h) {
+  const src = cv.matFromArray(h, w, cv.CV_8UC1, m), lab = new cv.Mat(), st = new cv.Mat(), cen = new cv.Mat(), k = cv.Mat.ones(5, 5, cv.CV_8U);
+  try {
+    cv.morphologyEx(src, src, cv.MORPH_OPEN, k); cv.morphologyEx(src, src, cv.MORPH_CLOSE, k);
+    const n = cv.connectedComponentsWithStats(src, lab, st, cen);
+    let max = 0; for (let i = 1; i < n; i++) max = Math.max(max, st.intAt(i, cv.CC_STAT_AREA));
+    const keep = new Uint8Array(n); for (let i = 1; i < n; i++) keep[i] = st.intAt(i, cv.CC_STAT_AREA) >= max * 0.08 ? 1 : 0;
+    for (let i = 0; i < w * h; i++) m[i] = keep[lab.data32S[i]] ? 255 : 0;
+  } finally { [src, lab, st, cen, k].forEach((x) => x.delete()); }
+}
+function imgCanvas(px) { const c = canvas(px.width, px.height); c.getContext("2d").putImageData(px, 0, 0); return c; }
+// Box blur (3 passes ~ Gaussian) on channel 0 of RGBA data, in place.
+function blurGray(d, w, h, r) {
+  const a = new Float32Array(w * h), b = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) a[i] = d[i * 4];
+  for (let p = 0; p < 3; p++) { box1(a, b, w, h, r, 1); box1(b, a, w, h, r, w); }
+  for (let i = 0; i < w * h; i++) d[i * 4] = a[i];
+}
+function box1(src, dst, w, h, r, step) {
+  const lines = step === 1 ? h : w, len = step === 1 ? w : h, stride = step === 1 ? w : 1;
+  for (let l = 0; l < lines; l++) {
+    const o = l * stride; let s = 0;
+    for (let i = -r; i <= r; i++) s += src[o + clamp(i, 0, len - 1) * step];
+    for (let i = 0; i < len; i++) {
+      dst[o + i * step] = s / (2 * r + 1);
+      s += src[o + clamp(i + r + 1, 0, len - 1) * step] - src[o + clamp(i - r, 0, len - 1) * step];
+    }
+  }
+}
+// Removes bright, colourless reflections inside the boxes Claude marked.
+function removeGlare(cv, px, alpha, st) {
+  if (!cv || !st.glare.length) return 0;
+  const { width: W, height: H, data: d } = px;
+  let fixed = 0;
+  for (const g of st.glare) {
+    const gx = (g[2] - g[0]) * 0.15, gy = (g[3] - g[1]) * 0.15;
+    const x0 = Math.floor(clamp(g[0] - gx, 0, 1) * W), y0 = Math.floor(clamp(g[1] - gy, 0, 1) * H);
+    const x1 = Math.ceil(clamp(g[2] + gx, 0, 1) * W), y1 = Math.ceil(clamp(g[3] + gy, 0, 1) * H);
+    const w = x1 - x0, h = y1 - y0;
+    if (w < 4 || h < 4) continue;
+    const roi = new cv.Mat(h, w, cv.CV_8UC3), m = new cv.Mat(h, w, cv.CV_8UC1), out = new cv.Mat(), k = cv.Mat.ones(5, 5, cv.CV_8U);
+    try {
+      // a reflection is much brighter than the item around it and nearly colourless
+      const hist = new Uint32Array(256); let cnt = 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = ((y0 + y) * W + x0 + x) * 4;
+        if (alpha[(y0 + y) * W + x0 + x] > 0.5) { hist[(0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]) | 0]++; cnt++; }
+      }
+      let med = 0; for (let s = 0; med < 255 && (s += hist[med]) < cnt / 2; med++);
+      const lim = med + (255 - med) * 0.45;
+      let any = 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = ((y0 + y) * W + x0 + x) * 4, j = y * w + x;
+        const r = d[i], gg = d[i + 1], b = d[i + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), y2 = 0.3 * r + 0.59 * gg + 0.11 * b;
+        roi.data[j * 3] = r; roi.data[j * 3 + 1] = gg; roi.data[j * 3 + 2] = b;
+        const hit = alpha[(y0 + y) * W + x0 + x] > 0.5 && y2 > lim && (mx - mn < 70 || y2 > 225) ? 255 : 0;
+        m.data[j] = hit; if (hit) any++;
+      }
+      if (!any || any > w * h * 0.7) continue;
+      cv.dilate(m, m, k, new cv.Point(-1, -1), 3);
+      cv.inpaint(roi, m, out, Math.max(3, Math.round(Math.min(w, h) / 12)), cv.INPAINT_TELEA);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const j = y * w + x; if (!m.data[j]) continue;
+        const i = ((y0 + y) * W + x0 + x) * 4;
+        for (let c = 0; c < 3; c++) d[i + c] = out.data[j * 3 + c] * 0.94 + d[i + c] * 0.06;
+      }
+      fixed++;
+    } finally { [roi, m, out, k].forEach((x) => x.delete()); }
+  }
+  return fixed;
+}
+// Neutral colour, gentle contrast and saturation, light sharpening.
+function enhance(px, alpha) {
+  const { width: W, height: H, data: d } = px, n = W * H;
+  // colour cast from the brightest near-neutral pixels of the whole photo
+  const lum = new Uint32Array(256);
+  for (let i = 0; i < n; i++) lum[Math.max(d[i * 4], d[i * 4 + 1], d[i * 4 + 2])]++;
+  let cut = 255, acc = 0; while (cut > 0 && (acc += lum[cut]) < n * 0.02) cut--;
+  let sr = 0, sg = 0, sb = 0, c = 0;
+  for (let i = 0; i < n; i++) { const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2], mx = Math.max(r, g, b); if (mx >= cut && mx < 254) { sr += r; sg += g; sb += b; c++; } }
+  let gr = 1, gg = 1, gb = 1;
+  if (c > 50) { const m = (sr + sg + sb) / 3; gr = clamp(1 + (m / sr - 1) * 0.6, 0.85, 1.2); gg = clamp(1 + (m / sg - 1) * 0.6, 0.85, 1.2); gb = clamp(1 + (m / sb - 1) * 0.6, 0.85, 1.2); }
+  // levels from the item's own pixels
+  const hist = new Uint32Array(256); let fn = 0;
+  for (let i = 0; i < n; i++) if (alpha[i] > 0.5) { hist[Math.round(0.3 * d[i * 4] * gr + 0.59 * d[i * 4 + 1] * gg + 0.11 * d[i * 4 + 2] * gb) & 255]++; fn++; }
+  const pct = (p) => { let s = 0; for (let v = 0; v < 256; v++) if ((s += hist[v]) >= fn * p) return v; return 255; };
+  const lo = fn ? pct(0.005) : 0, hi = fn ? pct(0.995) : 255;
+  const nlo = lo * 0.6, nhi = hi + (248 - hi) * 0.5, sc = hi > lo + 10 ? (nhi - nlo) / (hi - lo) : 1;
+  const tone = (v) => clamp((v - lo) * sc + nlo, 0, 255);
+  for (let i = 0; i < n; i++) {
+    if (alpha[i] <= 0) continue;
+    const r = tone(d[i * 4] * gr), g = tone(d[i * 4 + 1] * gg), b = tone(d[i * 4 + 2] * gb), y = 0.3 * r + 0.59 * g + 0.11 * b;
+    d[i * 4] = clamp(y + (r - y) * 1.08, 0, 255); d[i * 4 + 1] = clamp(y + (g - y) * 1.08, 0, 255); d[i * 4 + 2] = clamp(y + (b - y) * 1.08, 0, 255);
+  }
+  // unsharp mask on luminance
+  const Y = new Float32Array(n), B = new Float32Array(n), T = new Float32Array(n);
+  for (let i = 0; i < n; i++) Y[i] = B[i] = 0.3 * d[i * 4] + 0.59 * d[i * 4 + 1] + 0.11 * d[i * 4 + 2];
+  const r = Math.max(1, Math.round(Math.max(W, H) / 1100));
+  for (let p = 0; p < 2; p++) { box1(B, T, W, H, r, 1); box1(T, B, W, H, r, W); }
+  for (let i = 0; i < n; i++) { if (alpha[i] <= 0) continue; const s = (Y[i] - B[i]) * 0.7; d[i * 4] = clamp(d[i * 4] + s, 0, 255); d[i * 4 + 1] = clamp(d[i * 4 + 1] + s, 0, 255); d[i * 4 + 2] = clamp(d[i * 4 + 2] + s, 0, 255); }
+}
+// Puts the item centred on a white square with a soft shadow under it.
+function compose(px, alpha, size = 1600) {
+  const { width: W, height: H, data: d } = px;
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (alpha[y * W + x] > 0.15) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < x0) throw new Error("Hittade inget föremål på bilden.");
+  const w = x1 - x0 + 1, h = y1 - y0 + 1;
+  const cut = canvas(w, h), cx = cut.getContext("2d"), part = cx.createImageData(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = ((y0 + y) * W + x0 + x) * 4, j = (y * w + x) * 4;
+    part.data[j] = d[i]; part.data[j + 1] = d[i + 1]; part.data[j + 2] = d[i + 2]; part.data[j + 3] = Math.round(alpha[(y0 + y) * W + x0 + x] * 255);
+  }
+  cx.putImageData(part, 0, 0);
+  const out = canvas(size, size), o = out.getContext("2d");
+  o.fillStyle = "#fff"; o.fillRect(0, 0, size, size);
+  const s = Math.min((size * 0.8) / w, (size * 0.76) / h, 2.5), dw = w * s, dh = h * s;
+  const left = (size - dw) / 2, top = (size - dh) / 2 - size * 0.01, foot = top + dh;
+  const shadow = (rx, ry, a) => { o.save(); o.translate(size / 2, foot); o.scale(1, ry / rx); const g = o.createRadialGradient(0, 0, 0, 0, 0, rx); g.addColorStop(0, `rgba(40,32,28,${a})`); g.addColorStop(1, "rgba(40,32,28,0)"); o.fillStyle = g; o.beginPath(); o.arc(0, 0, rx, 0, Math.PI * 2); o.fill(); o.restore(); };
+  shadow(dw * 0.62, Math.max(size * 0.018, dw * 0.07), 0.2);
+  shadow(dw * 0.4, Math.max(size * 0.008, dw * 0.025), 0.22);
+  o.imageSmoothingQuality = "high"; o.drawImage(cut, left, top, dw, dh);
+  return out;
+}
+async function auctionImage(blob, st, onStep) {
+  onStep?.("Hämtar bildverktyget…");
+  const { cv } = await loadCv();
+  onStep?.("Klipper ut föremålet…");
+  await new Promise((r) => setTimeout(r, 30));
+  const px = await loadPixels(blob);
+  const { alpha, used } = itemMask(cv, px, st);
+  onStep?.("Tar bort reflexer och förbättrar bilden…");
+  await new Promise((r) => setTimeout(r, 30));
+  const glare = removeGlare(cv, px, alpha, st);
+  enhance(px, alpha);
+  const out = compose(px, alpha);
+  const jpg = await new Promise((ok, no) => out.toBlob((b) => (b ? ok(b) : no(new Error("Bilden gick inte att spara."))), "image/jpeg", 0.92));
+  return { blob: jpg, used, glare };
+}
+
+const studioBusy = new Map(); // item id -> progress text
+let studioQ = Promise.resolve();
+const STUDIO_HELP = `As fractions from 0 to 1 of that photo's width (x, from the left) and height (y, from the top): box is a tight box around the item, or around all the pieces that are sold together; outline is 12 to 40 points in order tracing the item's outer edge; glare lists tight boxes around bright reflections or glare on the item's surface (not white decoration, labels or paint), empty if there are none.`;
+function queueAuction(id, photoId, st) {
+  if (studioBusy.has(id)) return;
+  studioBusy.set(id, "Väntar på att göra auktionsbilden…"); render();
+  studioQ = studioQ.then(() => makeAuction(id, photoId, st)).catch(() => {});
+}
+async function locate(blob, it) {
+  if (!sample || !limits?.images?.maxCount) throw { code: "images_unavailable" };
+  const r = await sample.json(`Find the item to sell${it.name ? ` (${it.name})` : ""} in this photo, so it can be cut out and shown on a white background. ${STUDIO_HELP} Reply with only this JSON: {"box": [0, 0, 1, 1], "outline": [[0, 0]], "glare": []}`, { images: [blob], modelTier: "complex", cache: false });
+  const st = cleanStudio(r, 1);
+  if (!st) throw new Error("Claude hittade inte föremålet på bilden.");
+  return st;
+}
+async function makeAuction(id, photoId, st) {
+  const step = (t) => { studioBusy.set(id, t); const el = $("#studioMsg"); if (el) el.textContent = t; };
+  try {
+    let it = items.get(id);
+    const p = it?.photos?.find((x) => x.id === photoId);
+    if (!p || !assets) return;
+    const blob = await photoBlob(p);
+    if (!st) { step("Claude letar upp föremålet på bilden…"); st = await locate(blob, it); }
+    const r = await auctionImage(blob, st, step);
+    step("Sparar auktionsbilden…");
+    const [up] = await upload([r.blob]);
+    it = items.get(id);
+    if (!it) { assets.delete(up.id).catch(() => {}); return; }
+    const old = (it.photos || []).filter((x) => x.kind === "auction");
+    await patch(id, { photos: [{ ...up, kind: "auction", from: photoId, simple: r.used !== "grabcut" }, ...(it.photos || []).filter((x) => x.kind !== "auction")] });
+    for (const o of old) if (o.id !== settings.background && !sorted().some((i) => i.id !== id && i.photos?.some((x) => x.id === o.id))) assets.delete(o.id).catch(() => {});
+    gal.set(id, 0);
+    msgs.set(id + ":photo", { ok: true, text: r.used === "grabcut" ? "Auktionsbilden är klar. Originalbilderna finns kvar." : "Auktionsbilden är klar, men utklippet är enklare än vanligt. Titta på kanterna." });
+  } catch (e) {
+    msgs.set(id + ":photo", { ok: false, text: "Kunde inte göra auktionsbilden: " + (e?.code ? sampleErr(e) : e?.message || "okänt fel") });
+  } finally { studioBusy.delete(id); render(); }
+}
+function fileName(it) {
+  return ((it.name || "Föremål").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Föremål") + ", auktionsbild.jpg";
+}
+
 // ---------- appraisal ----------
 const SHAPE = `{
   "lot_type": "single | set | multiple_items  (set = belongs together, like a pair of figurines; multiple_items = several separately sellable objects, like a coin collection)",
@@ -300,7 +584,8 @@ const SHAPE = `{
   "comparables": [{"title": "", "price_sek": 0, "sold": false, "url": "https link or empty"}],
   "photo_warnings": ["what should not be published: people or faces, handwritten notes, documents, addresses, other valuables, heavy glare, item cut off"],
   "other_items_noticed": ["other possibly valuable objects in the background worth photographing on their own"],
-  "follow_up_questions": ["extra photos or facts that would improve the estimate"]
+  "follow_up_questions": ["extra photos or facts that would improve the estimate"],
+  "studio": {"photo": 0, "box": [0, 0, 1, 1], "outline": [[0, 0]], "glare": [[0, 0, 1, 1]]}
 }`;
 
 function appraisalPrompt(it, n, withSearch) {
@@ -320,6 +605,7 @@ Photos are taken quickly in a home, so expect clutter:
 For silver, gold and other precious metals (hallmarks, "925", weights on packaging) give the metal value as a price floor in material_value_note.
 If the item could be valuable (signed art, silver, jewellery, watches, rare design), say so and recommend an expert valuation rather than guessing low.
 If identification is uncertain, give your best guess, set confidence to low and list in follow_up_questions which extra photos would help.
+The family also gets an auction-style photo: the item cut out of the photo, cleaned of reflections and placed on white. For that, fill studio: photo is the 0-based index of the photo that shows the whole item best (straight on, not a close-up of a mark, not cut off). ${STUDIO_HELP} If no photo shows the item whole, set studio to null.
 
 Write every text value in Swedish, using commas rather than dashes. Prices are whole numbers in SEK. Reply with only one JSON object of this shape (the values describe what to write):
 ${SHAPE}`;
@@ -328,7 +614,7 @@ ${SHAPE}`;
 const S = (v) => (typeof v === "string" ? v.trim() : v == null ? "" : String(v));
 const N = (v) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 0 ? n : 0; };
 const L = (v) => (Array.isArray(v) ? v : []);
-function clean(a) {
+function clean(a, n = 1) {
   if (!a || typeof a !== "object" || Array.isArray(a)) throw { code: "invalid_json" };
   const pick = (v, ok, d) => (ok.includes(v) ? v : d);
   return {
@@ -349,6 +635,7 @@ function clean(a) {
     photo_warnings: L(a.photo_warnings).map(S).filter(Boolean),
     other_items_noticed: L(a.other_items_noticed).map(S).filter(Boolean),
     follow_up_questions: L(a.follow_up_questions).map(S).filter(Boolean),
+    studio: cleanStudio(a.studio, n),
   };
 }
 
@@ -364,14 +651,16 @@ async function appraise(id, blobs, over) {
     if (!sample) throw { message: "Claude är inte tillgängligt här. Öppna sidan i Claude-appen eller på claude.ai." };
     const max = limits?.images?.maxCount || 0;
     if (!max) throw { code: "images_unavailable" };
-    if (!blobs) blobs = await Promise.all((it.photos || []).slice(0, max).map(photoBlob));
+    const src = (it.photos || []).filter((p) => p.kind !== "auction");
+    if (!blobs) blobs = await Promise.all(src.slice(0, max).map(photoBlob));
     blobs = blobs.slice(0, Math.min(max, 6));
     if (!blobs.length) throw { message: "Föremålet har inga bilder." };
     const withSearch = traderaState === "present" && !!limits?.tools;
     const { tools } = withSearch ? await makeTools(["search_listings"]) : { tools: [] };
     const opts = { images: blobs, modelTier: "complex", cache: false };
     if (tools.length) { opts.tools = tools; delete opts.cache; }
-    const a = clean(await sample.json(appraisalPrompt(it, blobs.length, tools.length > 0), opts));
+    const a = clean(await sample.json(appraisalPrompt(it, blobs.length, tools.length > 0), opts), blobs.length);
+    if (a.studio) a.studio.photoId = src[a.studio.photo]?.id || null;
     it = items.get(id);
     if (!it) return;
     const keep = ["draft", "listed", "sold"].includes(it.status);
@@ -382,6 +671,7 @@ async function appraise(id, blobs, over) {
       confidence: a.confidence, appraisedAt: Date.now(),
     });
     dirty.clear();
+    if (a.studio?.photoId && assets) queueAuction(id, a.studio.photoId, a.studio);
   } catch (e) {
     if (items.has(id)) await patch(id, { status: "error", error: sampleErr(e) }).catch(() => {});
   } finally {
@@ -496,7 +786,7 @@ function chip(it) {
   const t = stale(it) ? "Avbruten" : STATUS[s] || s;
   return `<span class="st ${esc(s)}${s === "appraising" ? " pulse" : ""}">${esc(t)}</span>`;
 }
-const cover = (it) => it.photos?.[0];
+const cover = (it) => it.photos?.find((p) => p.kind === "auction") || it.photos?.[0];
 const img = (p, cls = "", alt = "") => (p ? `<img class="${cls}" src="${esc(p.url || "/_blob/" + p.id)}" alt="${esc(alt)}" loading="lazy">` : `<div class="${cls}"></div>`);
 
 const STILL = `<svg class="still" viewBox="0 0 360 220" aria-hidden="true"><ellipse cx="180" cy="214" rx="170" ry="8" fill="#2a0c14"/><ellipse cx="110" cy="150" rx="78" ry="62" fill="#efe6d8"/><ellipse cx="110" cy="150" rx="56" ry="44" fill="none" stroke="#3d6aa8" stroke-width="5"/><path d="M80 150c10-18 50-18 60 0M90 132c6 10 34 10 40 0" fill="none" stroke="#3d6aa8" stroke-width="4"/><rect x="250" y="70" width="10" height="120" fill="#c9a24a"/><rect x="226" y="186" width="58" height="12" rx="4" fill="#b08a34"/><path d="M215 86h80l-6 12h-68z" fill="#d8b45c"/><rect x="236" y="40" width="8" height="46" fill="#f2ead8"/><rect x="266" y="40" width="8" height="46" fill="#f2ead8"/><path d="M240 28c4 6 4 10 0 12-4-2-4-6 0-12zM270 28c4 6 4 10 0 12-4-2-4-6 0-12z" fill="#f5c84a"/></svg>`;
@@ -566,8 +856,14 @@ function itemHtml(id) {
   const tr = traderaState === "present" && sample && limits?.tools;
   const title = it.title || "";
 
-  const left = `<div>${cur ? `<div class="gal">${img(cur, "", it.name || "")}<div class="tb"><button class="ov" id="bg">${isBg ? "Bakgrund (ångra)" : "Använd som bakgrund"}</button>${photos.length > 1 ? `<button class="ov" id="rmPhoto">Ta bort bild</button>` : ""}</div></div>
-  ${photos.length > 1 ? `<div class="thumbs">${photos.map((p, i) => `<button class="${i === g ? "on" : ""}" data-g="${i}" aria-label="Bild ${i + 1}">${img(p)}</button>`).join("")}</div>` : ""}` : `<div class="empty">Inga bilder</div>`}
+  const sb = studioBusy.get(id);
+  const canStudio = sample && assets && limits?.images?.maxCount;
+  const gact = cur ? (cur.kind === "auction"
+    ? `${downloads ? `<button class="btn" id="dl">Spara bild</button>` : ""}${cur.simple ? `<span class="note">Enklare utklipp, titta på kanterna.</span>` : ""}`
+    : canStudio ? `<button class="btn" id="studio" ${sb ? "disabled" : ""}>Gör auktionsbild av den här bilden</button>` : "") : "";
+  const left = `<div>${cur ? `<div class="gal">${img(cur, "", it.name || "")}${cur.kind === "auction" ? `<span class="badge">Auktionsbild</span>` : ""}<div class="tb"><button class="ov" id="bg">${isBg ? "Bakgrund (ångra)" : "Använd som bakgrund"}</button>${photos.length > 1 ? `<button class="ov" id="rmPhoto">Ta bort bild</button>` : ""}</div></div>
+  ${gact ? `<div class="row" style="margin-top:8px">${gact}</div>` : ""}${sb ? `<p class="msg" id="studioMsg">${esc(sb)}</p>` : ""}
+  ${photos.length > 1 ? `<div class="thumbs">${photos.map((p, i) => `<button class="${i === g ? "on" : ""}" data-g="${i}" aria-label="${p.kind === "auction" ? "Auktionsbild" : `Bild ${i + 1}`}">${img(p)}</button>`).join("")}</div>` : ""}` : `<div class="empty">Inga bilder</div>`}
   ${assets ? `<label class="btn" for="more" style="width:100%;margin-top:10px">Lägg till fler bilder</label><input id="more" type="file" accept="image/*" multiple hidden>` : ""}${M(id, "photo")}</div>`;
 
   const busy = s === "appraising";
@@ -609,7 +905,7 @@ function itemHtml(id) {
   <label class="chk"><input type="checkbox" id="lPickup" class="keep" ${pickup ? "checked" : ""}>Endast avhämtning (ingen frakt)</label>
   <label class="lbl" for="lShip" style="margin-top:4px">Villkor för frakt och avhämtning</label><input id="lShip" class="keep" placeholder="t.ex. Kan hämtas i Uppsala" value="${esc(L2.shipNote || "")}">
   <div class="row">${tr ? `<button class="btn pri" id="draft" ${drafting.has(id) ? "disabled" : ""}>${it.status === "draft" ? "Skapa ett nytt utkast" : "Skapa utkast på Tradera"}</button>` : `<span class="note">${traderaState === "present" ? "Den här vyn kan inte använda Tradera-kopplingen. Öppna sidan i Claude-appen eller på claude.ai för att skapa utkast härifrån." : "Lägg till Tradera under Inställningar, Kopplingar i Claude för att skapa utkast direkt härifrån."} Du kan också kopiera texten och lägga upp annonsen själv på <a href="https://www.tradera.com/selling/new" target="_blank" rel="noreferrer">tradera.com</a>.</span>`}</div>${M(id, "draft")}
-  ${tr ? `<p class="note">Utkastet sparas opublicerat på ditt Tradera-konto. Bilderna lägger du till på tradera.com innan du publicerar.</p>` : ""}
+  ${tr ? `<p class="note">Utkastet sparas opublicerat på ditt Tradera-konto. Bilderna, till exempel auktionsbilden, lägger du till på tradera.com innan du publicerar.</p>` : ""}
   <div style="border-top:1px solid var(--line);margin-top:16px;padding-top:4px"><label class="lbl" for="lUrl">Redan upplagd? Klistra in länken från Tradera</label><div class="row" style="margin-top:0"><input id="lUrl" class="keep" placeholder="https://www.tradera.com/item/…" style="flex:1 1 220px"><button class="btn" id="link">Koppla</button></div>${M(id, "link")}</div></div>` : "";
 
   const live = ["listed", "sold"].includes(it.status) ? `<div class="card"><h2>Tradera</h2>${https(it.traderaUrl) ? `<p><a href="${esc(it.traderaUrl)}" target="_blank" rel="noreferrer">Visa annonsen</a>${it.views ? ` <span class="note">${esc(it.views)} visningar</span>` : ""}${it.currentPrice ? ` <span class="note">nu ${esc(kr(it.currentPrice))}</span>` : ""}</p>` : ""}
@@ -721,6 +1017,15 @@ app.addEventListener("click", async (e) => {
   if (b.dataset.g !== undefined) { gal.set(id, +b.dataset.g); render(); return; }
   const photos = it.photos || [];
   const cur = photos[Math.min(gal.get(id) || 0, photos.length - 1)];
+  if (b.id === "studio" && cur && cur.kind !== "auction") { const st = it.appraisal?.studio; return queueAuction(id, cur.id, st?.photoId === cur.id ? st : null); }
+  if (b.id === "dl" && cur && downloads) {
+    try { await downloads.save({ filename: fileName(it), data: await photoBlob(cur) }); }
+    catch (err) {
+      const c = err?.code;
+      if (c !== "declined") setMsg(id, "photo", c === "rate_limited" ? "Vänta en stund och försök igen." : c === "host_unavailable" ? "Appen kan inte spara filer här. Öppna sidan i en webbläsare eller på en dator." : "Bilden gick inte att spara" + (c ? " (" + c + ")." : "."), false);
+    }
+    return;
+  }
   if (b.id === "bg" && cur) return saveSettings({ background: settings.background === cur.id ? null : cur.id });
   if (b.id === "rmPhoto" && cur) {
     if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Tryck igen för att ta bort"; return; }
@@ -738,7 +1043,7 @@ app.addEventListener("click", async (e) => {
   if (b.dataset.split !== undefined) {
     const p = it.appraisal?.lot_items?.[+b.dataset.split]; if (!p) return;
     const nid = newId(), now = Date.now();
-    const doc = { id: nid, createdAt: now, updatedAt: now, status: "appraising", photos: [...photos], notes: `Värdera bara den här delen på bilderna: ${p.name}. Bortse från övriga föremål.` + (it.notes ? `\nAnteckningar till originalbilderna: ${it.notes}` : "") };
+    const doc = { id: nid, createdAt: now, updatedAt: now, status: "appraising", photos: photos.filter((x) => x.kind !== "auction"), notes: `Värdera bara den här delen på bilderna: ${p.name}. Bortse från övriga föremål.` + (it.notes ? `\nAnteckningar till originalbilderna: ${it.notes}` : "") };
     await write(nid, () => ref(nid).set(doc)); items.set(nid, doc); enqueue(nid, null, { notes: doc.notes });
     location.hash = "f-" + nid; return;
   }
@@ -779,7 +1084,7 @@ addEventListener("hashchange", () => { dirty.clear(); delArm = null; syncMsg = n
 // ---------- boot ----------
 render();
 (async () => {
-  [db, assets, sample, mcp] = await Promise.all(["db", "assets", "sample", "mcp"].map(use));
+  [db, assets, sample, mcp, downloads] = await Promise.all(["db", "assets", "sample", "mcp", "downloads"].map(use));
   if (sample) limits = await sample.limits().catch(() => null);
   if (mcp) {
     try { const r = await mcp.listTools(TR); traderaState = r.servers.some((x) => x.server === TR && x.tools?.length) ? "present" : "missing"; }
