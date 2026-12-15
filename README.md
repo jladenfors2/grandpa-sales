@@ -7,6 +7,7 @@ A Claude app for appraising and selling old things and antiques. It runs inside 
 ## What it does
 
 - Photograph an item (or several). Claude identifies it, writes a detailed description, estimates a Tradera price in SEK and drafts a short listing, all in Swedish.
+- "Snabbvärdera": take a photo with the phone and get a fast first estimate (name, price range, whether it is worth selling) in a few seconds, then the next. Nothing is saved unless you press save, which starts the full appraisal. Artifact pages may not open the camera stream, so this is one photo at a time rather than live video.
 - An auction-style photo: the item cut out, reflections toned down, colour and sharpness improved, centred on white with a soft shadow. Made after each appraisal, or from any photo with "Gör auktionsbild av den här bilden". "Spara bild" downloads it. The originals are kept.
 - Edit the listing text, save it or copy it.
 - With the Tradera connector added in Claude, create an unpublished draft on Tradera. Add the photos and publish it yourself on tradera.com.

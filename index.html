@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Antikrundan</title>
 <link rel="artifact-thumbnail" href="thumb.png">
-<meta name="claude:search" content="Antikrundan är en app för att värdera och sälja gamla saker och antikviteter. Fotografera ett föremål, låt Claude identifiera det, beskriva det och föreslå ett pris i kronor, få en auktionsbild där föremålet är frilagt på vit bakgrund utan reflexer, redigera annonstexten och skapa ett utkast på Tradera. En översikt visar alla föremål med uppskattat värde och status: värderad, utkast, på Tradera eller såld.">
+<meta name="claude:search" content="Antikrundan är en app för att värdera och sälja gamla saker och antikviteter. Fotografera ett föremål för en snabb uppskattning direkt, eller låt Claude identifiera det, beskriva det och föreslå ett pris i kronor, få en auktionsbild där föremålet är frilagt på vit bakgrund utan reflexer, redigera annonstexten och skapa ett utkast på Tradera. En översikt visar alla föremål med uppskattat värde och status: värderad, utkast, på Tradera eller såld.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -22,6 +22,14 @@ button{cursor:pointer}
 :focus-visible{outline:3px solid var(--brass);outline-offset:2px}
 .wrap{max-width:1240px;margin:0 auto;padding:0 max(16px,4vw)}
 nav{display:flex;align-items:center;gap:8px;padding:10px 0}
+.narrow{display:none}nav .btn{white-space:nowrap}@media(max-width:520px){.wide{display:none}.narrow{display:inline}nav{flex-wrap:wrap}nav .brand{flex-basis:calc(100% - 60px)}nav .btn:not([href="#installningar"]){flex:1}}
+.qk .nm{white-space:normal;overflow:visible}
+.qk{display:grid;grid-template-columns:96px minmax(0,1fr);gap:14px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--card);margin-top:12px}
+.qk img{width:96px;height:96px;object-fit:cover;border-radius:10px}
+.qk .big{font-size:28px}
+.qk.top{border-color:var(--oxbg);border-width:2px}
+.st.w-high{background:var(--ok);color:#fff;border-color:var(--ok);font-weight:600}.st.w-low{color:var(--mut)}
+.shoot{width:100%;min-height:64px;font-size:19px}
 nav .brand{margin-right:auto;font-family:Fraunces,Georgia,serif;font-size:20px;text-decoration:none}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:500;text-decoration:none;font-size:15px}
 .btn:hover{border-color:var(--mut)}
@@ -112,7 +120,8 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 <body>
 <header class="wrap"><nav>
 <a class="brand" href="#">Antikrundan</a>
-<a class="btn" href="#installningar">Inställningar</a>
+<a class="btn" href="#installningar" aria-label="Inställningar"><span class="wide">Inställningar</span><span class="narrow">⚙︎</span></a>
+<a class="btn" href="#snabb">Snabbvärdera</a>
 <a class="btn pri" href="#lagg-till">Lägg till</a>
 </nav></header>
 <main id="app"><div class="wrap"><p class="note">Laddar…</p></div></main>
@@ -778,6 +787,7 @@ function view() {
   const h = location.hash.slice(1);
   if (h === "lagg-till") return ["add"];
   if (h === "installningar") return ["settings"];
+  if (h === "snabb") return ["quick"];
   if (h.startsWith("f-")) return ["item", h.slice(2)];
   return ["home"];
 }
@@ -834,6 +844,63 @@ function addHtml() {
   <textarea id="nyNotes" rows="3" placeholder="Allt du vet: var det hittades, mått, skador, 'stämpel Rörstrand under'…"></textarea>
   <div class="row"><button class="btn pri" id="saveGo" ${addBusy || !can ? "disabled" : ""}>Spara och värdera</button><button class="btn" id="saveMore" ${addBusy || !can ? "disabled" : ""}>Spara och lägg till fler</button></div>
   <p class="msg" id="addMsg"></p></div></div>`;
+}
+
+// ---------- quick appraisal (camera, one shot at a time) ----------
+const WORTH = { high: "Värt att sälja", some: "Kanske värt att sälja", low: "Lågt värde" };
+let quick = []; // this visit only: {id, url, blob, state, r, err, savedId}
+function quickPrompt() {
+  return `You are an experienced Swedish appraiser of second-hand things and antiques. Someone points their phone at an object and wants a fast first estimate of what it sells for on Tradera, in SEK. Look at the main object in focus in the photo. Be realistic: most household items sell for little. Write in Swedish, using commas rather than dashes. Reply with only this JSON:
+{"name": "short Swedish name, as specific as you can (maker, model, material)", "price_low_sek": 0, "price_high_sek": 0, "worth": "high | some | low  (high = clearly worth listing on Tradera, some = maybe, low = little or no resale value)", "confidence": "low | medium | high", "note": "one short Swedish sentence: why, or what to look for (a stamp underneath, a signature) to know more"}`;
+}
+async function quickShot(file) {
+  const q = { id: newId(), state: "busy" };
+  try { q.blob = await resize(file); } catch { q.blob = file; }
+  q.url = URL.createObjectURL(q.blob);
+  quick.unshift(q); render();
+  try {
+    if (!sample) throw { message: "Claude är inte tillgängligt här. Öppna sidan i Claude-appen eller på claude.ai." };
+    if (!limits?.images?.maxCount) throw { code: "images_unavailable" };
+    const a = await sample.json(quickPrompt(), { images: [q.blob], modelTier: "quick", cache: false });
+    if (!a || typeof a !== "object") throw { code: "invalid_json" };
+    let lo = N(a.price_low_sek), hi = N(a.price_high_sek); if (hi < lo) [lo, hi] = [hi, lo];
+    q.r = { name: S(a.name), lo, hi, worth: ["high", "some", "low"].includes(a.worth) ? a.worth : "some", confidence: ["low", "medium", "high"].includes(a.confidence) ? a.confidence : "low", note: S(a.note) };
+    q.state = "done";
+  } catch (e) { q.state = "error"; q.err = sampleErr(e); }
+  render();
+}
+async function quickSave(q) {
+  if (!assets || !db || q.state === "saving") return;
+  q.state = "saving"; render();
+  try {
+    const photos = await upload([q.blob]);
+    const id = newId(), now = Date.now();
+    const doc = { id, createdAt: now, updatedAt: now, status: "appraising", notes: "", photos, name: q.r?.name || null };
+    await write(id, () => ref(id).set(doc));
+    items.set(id, doc);
+    enqueue(id, [q.blob]);
+    q.savedId = id; q.state = "done";
+  } catch (e) { q.state = "done"; q.err = "Kunde inte spara: " + (e?.message || e?.code || "okänt fel"); }
+  render();
+}
+function quickHtml() {
+  const can = sample && limits?.images?.maxCount;
+  const card = (q, i) => {
+    const r = q.r;
+    const body = q.state === "busy" ? `<b class="pulse">Claude tittar…</b><p class="note" style="margin:4px 0 0">Tar oftast några sekunder.</p>`
+      : q.state === "error" ? `<b>Gick inte att värdera</b><p class="msg err" style="margin:4px 0 0">${esc(q.err)}</p>`
+      : `<div class="nm"><b>${esc(r.name || "Okänt föremål")}</b></div><div class="big">${esc(range(r.lo, r.hi))}</div>
+        <div class="row" style="margin-top:4px"><span class="st w-${esc(r.worth)}">${esc(WORTH[r.worth])}</span><span class="note">${esc(CONF[r.confidence])}</span></div>
+        ${r.note ? `<p style="margin:6px 0 0">${esc(r.note)}</p>` : ""}
+        <div class="row" style="margin-top:8px">${q.savedId ? `<a class="btn" href="#f-${esc(q.savedId)}">Sparad, öppna</a>` : assets && db ? `<button class="btn${r.worth === "high" ? " pri" : ""}" data-qsave="${i}" ${q.state === "saving" ? "disabled" : ""}>${q.state === "saving" ? "Sparar…" : "Spara och värdera noggrant"}</button>` : ""}</div>
+        ${q.err ? `<p class="msg err">${esc(q.err)}</p>` : ""}`;
+    return `<div class="qk${i === 0 && r?.worth === "high" ? " top" : ""}"><img src="${q.url}" alt=""><div>${body}</div></div>`;
+  };
+  return `<div class="wrap" style="max-width:720px;padding-bottom:48px"><h1 style="font-size:clamp(30px,5vw,40px);margin:12px 0 6px">Snabbvärdera</h1>
+  <p class="note">Rikta kameran mot ett föremål och ta en bild. Du får en snabb första uppskattning på några sekunder, sedan tar du nästa. Inget sparas förrän du trycker Spara.</p>
+  ${can ? `<label class="btn pri shoot" for="qcam">Ta bild</label><input id="qcam" type="file" accept="image/*" capture="environment" hidden>` : `<p class="msg err">${sample ? "Den här vyn kan inte skicka bilder till Claude. Öppna sidan i Claude-appen eller på claude.ai." : "Claude är inte tillgängligt i den här vyn."}</p>`}
+  ${quick.map(card).join("")}
+  ${quick.length ? `<p class="note" style="margin-top:14px">Snabbvärderingen är en grov första bedömning. Spara föremålen som verkar värda något, så gör Claude en noggrann värdering med beskrivning och annonsförslag.</p>` : ""}</div>`;
 }
 
 function M(id, key) {
@@ -942,7 +1009,7 @@ function capture() {
 function render() {
   const [v, id] = view();
   const f = capture();
-  app.innerHTML = v === "add" ? addHtml() : v === "settings" ? settingsHtml() : v === "item" ? itemHtml(id) : homeHtml();
+  app.innerHTML = v === "quick" ? quickHtml() : v === "add" ? addHtml() : v === "settings" ? settingsHtml() : v === "item" ? itemHtml(id) : homeHtml();
   for (const [k, val] of dirty) {
     const el = document.getElementById(k);
     if (!el) continue;
@@ -969,6 +1036,7 @@ app.addEventListener("change", async (e) => {
     for (const f of files) { const b = await resize(f); pending.push({ blob: b, url: URL.createObjectURL(b) }); }
     render();
   }
+  if (t.id === "qcam" && t.files?.length) { const f = t.files[0]; t.value = ""; quickShot(f); return; }
   if (t.id === "more" && t.files?.length) {
     const [, id] = view(); const files = [...t.files]; t.value = "";
     try {
@@ -1008,6 +1076,7 @@ app.addEventListener("click", async (e) => {
   const it = id && items.get(id);
   if (b.dataset.f !== undefined) { filter = b.dataset.f; render(); return; }
   if (b.id === "sync") return syncTradera();
+  if (b.dataset.qsave !== undefined) { const q = quick[+b.dataset.qsave]; if (q) quickSave(q); return; }
   if (b.dataset.rm !== undefined) { const [p] = pending.splice(+b.dataset.rm, 1); URL.revokeObjectURL(p.url); render(); return; }
   if (b.id === "saveGo") return saveNew(true);
   if (b.id === "saveMore") return saveNew(false);
